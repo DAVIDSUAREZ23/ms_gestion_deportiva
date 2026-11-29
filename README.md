@@ -127,6 +127,51 @@ Reglas principales de apuestas:
 - **Concurrencia:** el débito bloquea la fila del aficionado y la del monedero (`SELECT ... FOR UPDATE`), así dos apuestas simultáneas no pueden gastar el mismo saldo.
 - **Notificaciones:** los avisos de anotación y resultado incluyen también a los apostadores con pago aprobado.
 
+### Chat entre aficionados
+
+| Recurso | Rutas |
+|---|---|
+| Búsqueda de perfiles | `GET /fans/search?q=nombre&limit=20&offset=0` |
+| Privacidad | `PATCH /fans/me/privacy` con `{ "allowStrangerMessages": false }` |
+| Amistades | `POST /fans/me/friend-requests`, `GET /fans/me/friend-requests/received`, `GET /fans/me/friend-requests/sent`, `PATCH /fans/me/friend-requests/:id/accept`, `PATCH .../:id/reject`, `PATCH .../:id/cancel`, `GET /fans/me/friends` |
+| Bloqueos | `POST/GET /fans/me/blocks`, `DELETE /fans/me/blocks/:blockedFanId` |
+| Conversaciones | `GET /fans/me/conversations`, `GET /fans/me/conversations/requests`, `PATCH /fans/me/conversations/:id/accept`, `PATCH .../:id/decline` |
+| Mensajes | `POST /fans/me/messages` con `{ "recipientFanId": 2, "content": "Hola" }`, `GET /fans/me/conversations/:id/messages?before=123&limit=30`, `PATCH /fans/me/conversations/:id/read` |
+
+Reglas principales del chat:
+
+- **Búsqueda:** solo devuelve aficionados activos, excluye al propio usuario y a quienes tengan un bloqueo en cualquier dirección. Incluye `isFriend`, `friendRequestPending`, `online` y `lastSeenAt`.
+- **Amistad:** no se puede enviar una solicitud a sí mismo, a un bloqueado, ni duplicar una pendiente o una amistad existente. Solo el destinatario acepta/rechaza; solo el remitente cancela.
+- **Bloqueo:** cancela las solicitudes de amistad pendientes y marca como `BLOCKED` las conversaciones activas o solicitadas entre ambos. Mientras exista un bloqueo en cualquier dirección no se puede buscar, solicitar amistad, conversar ni verse en la lista de amigos. Al desbloquear, si el otro ya no bloquea, la conversación se rehabilita: ambos `ACTIVE` si siguen siendo amigos; si no, quien desbloquea queda `ACTIVE` y el otro `REQUESTED`.
+- **Mensajes de desconocidos:** si el receptor tiene `allowStrangerMessages = false`, responde 403. Si lo permite, el primer mensaje crea una conversación con el receptor en `REQUESTED`; este puede aceptarla o rechazarla. Responder a una solicitud equivale a aceptarla.
+- **Límite:** un remitente puede tener como máximo **5 solicitudes de mensaje pendientes a desconocidos** (globales). Al llegar al límite responde 409 hasta que alguna se acepte, rechace o cancele.
+- **Conversaciones:** son directas y únicas por par (`pair_key` ordenado). Solo los participantes con estado `ACTIVE` pueden leer y escribir; las conversaciones `DECLINED` o `BLOCKED` no aparecen en la bandeja.
+- **Mensajes:** texto plano de hasta 2.000 caracteres. La lista se pagina con `before` (id del mensaje más antiguo ya cargado) y `limit` (máximo 100). `lastReadAt` alimenta el contador de no leídos.
+- **Notificaciones por correo:** solo se piden a `ms_notificaciones` cuando el receptor está desconectado. Hay un cooldown de 5 minutos por receptor. Las solicitudes no incluyen el contenido del mensaje; los mensajes de conversaciones aceptadas incluyen un resumen de hasta 120 caracteres. Un fallo del correo nunca rompe el envío del mensaje.
+
+### Eventos de chat (Socket.IO)
+
+El chat usa el namespace `/chat` del mismo servidor HTTP. El cliente se autentica con el JWT en `auth.token` o en la cabecera `Authorization: Bearer ...`:
+
+```js
+const socket = io('http://localhost:8282/chat', { auth: { token } });
+```
+
+| Dirección | Evento | Contenido |
+|---|---|---|
+| Servidor → cliente | `chat.connected` | `{ fanId, online }` |
+| Servidor → cliente | `chat.presence.snapshot` | Lista de `{ fanId, online, lastSeenAt }` de sus amigos |
+| Servidor → cliente | `chat.presence.updated` | `{ fanId, online, lastSeenAt }` cuando un amigo entra o sale |
+| Servidor → cliente | `chat.message.new` | `{ message, conversation }` |
+| Servidor → cliente | `chat.friend_request.new` / `chat.friend_request.updated` | `{ request }` |
+| Servidor → cliente | `chat.conversation.updated` | `{ conversation }` |
+| Servidor → cliente | `chat.typing` | `{ conversationId, fanId }` |
+| Servidor → cliente | `chat.error` | `{ message }` y cierra la conexión |
+| Cliente → servidor | `chat.read` | `{ conversationId }` |
+| Cliente → servidor | `chat.typing` | `{ conversationId }` |
+
+La presencia se guarda en memoria del proceso y `lastSeenAt` en `fan_presences`. Si el microservicio escala horizontalmente, hay que reemplazar el mapa en memoria por un adaptador compartido (por ejemplo Redis) para que todos los nodos vean el mismo estado y los eventos lleguen a cualquier instancia.
+
 ## Reglas principales
 
 - **Unicidad:** los nombres de deportes, equipos y habilidades no se repiten, sin importar mayúsculas. El documento del jugador también es único.
@@ -144,6 +189,56 @@ Reglas principales de apuestas:
 El microservicio expone un canal Socket.IO en el mismo puerto (8282), sin prefijo `/api`. Al crear o cancelar un partido, registrar su resultado o una anotación, `LiveEventsGateway` emite `new_notification` con `{ type, message, tournamentId, matchId }` a todos los clientes conectados. Los datos son públicos (marcadores y anotaciones). El `SecurityGuard` solo protege HTTP y deja pasar los eventos del gateway.
 
 Cliente de prueba (Node): `io('http://localhost:8282', { transports: ['websocket'] }).on('new_notification', console.log)`.
+
+## Requisitos de servicios externos
+
+### ms_notificaciones
+
+Debe exponer `POST /send-chat-notification` sobre la misma base configurada en `MS_NOTIFICATIONS`, autenticado con la cabecera `X-Internal-Key: <NOTIFICATIONS_INTERNAL_KEY>`.
+
+```json
+{
+  "recipients": ["aficionado@correo.com"],
+  "subject": "Nuevo mensaje de Ana",
+  "message": "Ana te envió un mensaje en la plataforma.",
+  "details": ["Hola, ¿cómo estás?", "Conversación #12. Ingresa al chat para responder."]
+}
+```
+
+- `recipients` puede traer uno o más correos; el servicio puede enviar un correo por destinatario.
+- `subject`, `message` y `details` son texto plano. `details` puede venir vacío.
+- Responder 2xx cuando el envío se haya encolado o realizado. `ms_gestion_deportiva` no espera la respuesta: si falla, solo lo registra en el log y el mensaje de chat igual se guarda.
+- Si se prefiere reutilizar `POST /send-match-notification`, basta cambiar `SEND_CHAT_NOTIFICATION_PATH` en `src/notifications/notifications.client.ts`; se recomienda un endpoint separado para no mezclar plantillas de partidos con las de chat.
+- La clave `NOTIFICATIONS_INTERNAL_KEY` debe coincidir en ambos microservicios. Esta llamada es servidor a servidor, no lleva JWT de usuario ni requiere CORS.
+- No hace falta que `ms_notificaciones` consulte el chat: recibe el correo, el asunto y el texto ya resueltos.
+
+### segurity_ms_Depor
+
+1. **Validación HTTP (ya existente):** `POST /api/internal/security/permissions-validation` con `{ url, method }`, `Authorization: Bearer <jwt>` y `X-Internal-Key: <INTERNAL_SERVICE_KEY>`, respuesta `{ allowed, userId }`. Hay que registrar para el rol `AFICIONADO` los permisos de las rutas nuevas:
+   - `GET /api/fans/search`
+   - `PATCH /api/fans/me/privacy`
+   - `POST/GET /api/fans/me/friend-requests`, `GET /api/fans/me/friend-requests/received`, `GET /api/fans/me/friend-requests/sent`, `PATCH /api/fans/me/friend-requests/:id/accept|reject|cancel`
+   - `GET /api/fans/me/friends`
+   - `POST/GET /api/fans/me/blocks`, `DELETE /api/fans/me/blocks/:blockedFanId`
+   - `GET /api/fans/me/conversations`, `GET /api/fans/me/conversations/requests`, `PATCH /api/fans/me/conversations/:id/accept|decline`
+   - `POST /api/fans/me/messages`, `GET /api/fans/me/conversations/:id/messages`, `PATCH /api/fans/me/conversations/:id/read`
+   - `GET /api/fans/me` (se usa para validar el WebSocket)
+   - Las rutas de administración existentes no cambian.
+
+2. **Validación del WebSocket:** `ChatGateway` no pasa por `SecurityGuard` porque es un canal Socket.IO. `ChatAuthService` llama al mismo endpoint de permisos con `{ url: CHAT_AUTH_VALIDATION_URL, method: CHAT_AUTH_VALIDATION_METHOD }` (por defecto `GET /api/fans/me`). El servicio de seguridad debe:
+   - Aceptar la clave interna.
+   - Validar el JWT y devolver `allowed: true` solo si el rol `AFICIONADO` tiene permiso para esa ruta.
+   - Devolver `userId` numérico; el gateway busca el perfil de aficionado con ese `userId` y rechaza la conexión si no existe o está inactivo.
+   - Responder 401 para un token inválido o expirado.
+
+3. **Variables compartidas:** `INTERNAL_SERVICE_KEY` debe ser la misma en ambos microservicios y `MS_SECURITY` debe apuntar a la base del servicio de seguridad. Si cambia la ruta usada para validar el WebSocket, actualizar `CHAT_AUTH_VALIDATION_URL` y registrar el permiso correspondiente.
+
+4. **Patrón de rutas:** los permisos se comparan contra `request.path`, que incluye el prefijo `/api`. Las rutas con `:id` deben registrarse con el mismo patrón que usa el seeder del servicio de seguridad para que se resuelvan correctamente.
+
+### Migración y variables del chat
+
+- Ejecutar `npm run migration:run` para crear `fan_presences`, `fan_blocks`, `friend_requests`, `conversations`, `conversation_participants`, `messages` y la columna `fans.allow_stranger_messages`.
+- Variables usadas: `MS_NOTIFICATIONS`, `NOTIFICATIONS_INTERNAL_KEY`, `MS_SECURITY`, `INTERNAL_SERVICE_KEY`, `CHAT_AUTH_VALIDATION_URL`, `CHAT_AUTH_VALIDATION_METHOD` y `CORS_ORIGIN`.
 
 ## Reportes SQL
 

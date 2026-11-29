@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { Trim, TrimToNull } from '../../common/transformers/trim.transformer';
 
 // Datos con los que el usuario crea su perfil de aficionado (el userId sale del JWT, nunca del cuerpo)
@@ -24,4 +24,9 @@ export class CreateFanProfileDto {
   @IsString({ message: 'La ciudad debe ser texto' })
   @MaxLength(100, { message: 'La ciudad no puede superar 100 caracteres' })
   city?: string | null;
+
+  // Por defecto se permiten mensajes de desconocidos; el aficionado puede cambiarlo luego
+  @IsOptional()
+  @IsBoolean({ message: 'La preferencia de mensajes debe ser verdadero o falso' })
+  allowStrangerMessages?: boolean;
 }

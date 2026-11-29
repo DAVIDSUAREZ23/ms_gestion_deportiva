@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 
 const SEND_MATCH_NOTIFICATION_PATH = '/send-match-notification';
+const SEND_CHAT_NOTIFICATION_PATH = '/send-chat-notification';
 const INTERNAL_KEY_HEADER = 'X-Internal-Key';
 // El ms de notificaciones envía un correo por destinatario, así que la llamada puede tardar
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -23,6 +24,16 @@ export class NotificationsClient {
   constructor(private readonly configService: ConfigService) {}
 
   async sendMatchNotification(payload: MatchNotificationPayload): Promise<void> {
+    await this.post(SEND_MATCH_NOTIFICATION_PATH, payload);
+  }
+
+  // Notificación de un mensaje de chat. El ms de notificaciones debe exponer este endpoint
+  // con el mismo contrato de destinatarios/asunto/mensaje/detalles.
+  async sendChatNotification(payload: MatchNotificationPayload): Promise<void> {
+    await this.post(SEND_CHAT_NOTIFICATION_PATH, payload);
+  }
+
+  private async post(path: string, payload: MatchNotificationPayload): Promise<void> {
     const baseUrl = this.configService.get<string>('MS_NOTIFICATIONS');
     const internalKey = this.configService.get<string>('NOTIFICATIONS_INTERNAL_KEY');
     if (!baseUrl || !internalKey) {
@@ -31,7 +42,7 @@ export class NotificationsClient {
     }
 
     try {
-      await axios.post(`${baseUrl.replace(/\/$/, '')}${SEND_MATCH_NOTIFICATION_PATH}`, payload, {
+      await axios.post(`${baseUrl.replace(/\/$/, '')}${path}`, payload, {
         headers: { [INTERNAL_KEY_HEADER]: internalKey },
         timeout: REQUEST_TIMEOUT_MS,
       });

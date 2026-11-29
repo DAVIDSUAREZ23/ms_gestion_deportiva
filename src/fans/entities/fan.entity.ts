@@ -26,6 +26,10 @@ export class Fan {
   @Column({ default: true })
   active!: boolean;
 
+  // Si es falso, solo sus amigos pueden iniciar o continuar conversaciones con él
+  @Column({ name: 'allow_stranger_messages', default: true })
+  allowStrangerMessages!: boolean;
+
   @CreateDateColumn({ name: 'created_at', type: 'datetime' })
   createdAt!: Date;
 

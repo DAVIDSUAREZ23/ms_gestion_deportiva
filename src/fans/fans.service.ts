@@ -1,10 +1,15 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { UpdateStatusDto } from '../common/dto/update-status.dto';
+import { escapeLikePattern } from '../common/utils/sql.utils';
+import { PresenceService } from '../presence/presence.service';
 import { WalletsService } from '../wallets/services/wallets.service';
 import { CreateFanProfileDto } from './dto/create-fan-profile.dto';
+import { FanPublicDto, FanSearchResultDto } from './dto/fan-public.dto';
 import { FanDetailResponseDto, FanResponseDto } from './dto/fan-response.dto';
+import { SearchFansQueryDto, FAN_SEARCH_PAGE_DEFAULT } from './dto/search-fans-query.dto';
+import { UpdateFanPrivacyDto } from './dto/update-fan-privacy.dto';
 import { UpdateFanProfileDto } from './dto/update-fan-profile.dto';
 import { Fan } from './entities/fan.entity';
 import { FanMapper } from './mappers/fan.mapper';
@@ -16,8 +21,10 @@ const WITH_FOLLOWED_TEAMS = { followedTeams: { team: true } } as const;
 export class FansService {
   constructor(
     @InjectRepository(Fan) private readonly fansRepository: Repository<Fan>,
+    @InjectDataSource() private readonly dataSource: DataSource,
     private readonly fanMapper: FanMapper,
     private readonly walletsService: WalletsService,
+    private readonly presenceService: PresenceService,
   ) {}
 
   async getMyProfile(userId: number): Promise<FanDetailResponseDto> {
@@ -41,17 +48,89 @@ export class FansService {
     return this.getMyProfile(userId);
   }
 
+  async updateMyPrivacy(userId: number, dto: UpdateFanPrivacyDto): Promise<FanDetailResponseDto> {
+    const fan = await this.findByUserOrFail(userId);
+    fan.allowStrangerMessages = dto.allowStrangerMessages;
+    await this.fansRepository.save(fan);
+    return this.getMyProfile(userId);
+  }
+
+  // Búsqueda de perfiles activos, excluyendo bloqueos en cualquier dirección.
+  async search(userId: number, query: SearchFansQueryDto): Promise<FanSearchResultDto[]> {
+    const current = await this.findActiveByUserOrFail(userId);
+    const limit = query.limit ?? FAN_SEARCH_PAGE_DEFAULT;
+    const offset = query.offset ?? 0;
+    const term = `%${escapeLikePattern(query.q)}%`;
+
+    const rows = (await this.dataSource.query(
+      `SELECT f.id,
+              f.display_name AS displayName,
+              f.city,
+              EXISTS(
+                SELECT 1 FROM friend_requests fr
+                WHERE fr.status = 'ACCEPTED'
+                  AND ((fr.requester_fan_id = ? AND fr.addressee_fan_id = f.id)
+                    OR (fr.addressee_fan_id = ? AND fr.requester_fan_id = f.id))
+              ) AS isFriend,
+              EXISTS(
+                SELECT 1 FROM friend_requests fr
+                WHERE fr.status = 'PENDING'
+                  AND ((fr.requester_fan_id = ? AND fr.addressee_fan_id = f.id)
+                    OR (fr.addressee_fan_id = ? AND fr.requester_fan_id = f.id))
+              ) AS friendRequestPending
+       FROM fans f
+       WHERE f.active = 1
+         AND f.id <> ?
+         AND f.display_name LIKE ?
+         AND NOT EXISTS(
+           SELECT 1 FROM fan_blocks b
+           WHERE (b.blocker_fan_id = ? AND b.blocked_fan_id = f.id)
+              OR (b.blocker_fan_id = f.id AND b.blocked_fan_id = ?)
+         )
+       ORDER BY f.display_name ASC
+       LIMIT ? OFFSET ?`,
+      [
+        current.id,
+        current.id,
+        current.id,
+        current.id,
+        current.id,
+        term,
+        current.id,
+        current.id,
+        limit,
+        offset,
+      ],
+    )) as Array<{
+      id: number;
+      displayName: string;
+      city: string | null;
+      isFriend: number | boolean;
+      friendRequestPending: number | boolean;
+    }>;
+
+    const presences = await this.presenceService.getPresences(rows.map((row) => Number(row.id)));
+    return rows.map((row) => {
+      const presence = presences.get(Number(row.id));
+      return {
+        id: Number(row.id),
+        displayName: row.displayName,
+        city: row.city,
+        online: presence?.online ?? false,
+        lastSeenAt: presence?.lastSeenAt ?? null,
+        isFriend: Boolean(row.isFriend),
+        friendRequestPending: Boolean(row.friendRequestPending),
+      };
+    });
+  }
+
   async findAll(): Promise<FanResponseDto[]> {
     const fans = await this.fansRepository.find({ relations: { followedTeams: true }, order: { displayName: 'ASC' } });
     return fans.map((fan) => this.fanMapper.toResponseDto(fan, fan.followedTeams.length));
   }
 
   async findOne(id: number): Promise<FanDetailResponseDto> {
-    const fan = await this.fansRepository.findOne({ where: { id }, relations: WITH_FOLLOWED_TEAMS });
-    if (!fan) {
-      throw new NotFoundException(`Aficionado con id ${id} no encontrado`);
-    }
-    return this.fanMapper.toDetailResponseDto(fan);
+    return this.fanMapper.toDetailResponseDto(await this.findByIdOrFail(id));
   }
 
   // Un aficionado desactivado conserva su información pero no puede operar ni recibe avisos
@@ -72,6 +151,27 @@ export class FansService {
       throw new BadRequestException('Tu perfil de aficionado está desactivado');
     }
     return fan;
+  }
+
+  async findByIdOrFail(id: number): Promise<Fan> {
+    const fan = await this.fansRepository.findOne({ where: { id }, relations: WITH_FOLLOWED_TEAMS });
+    if (!fan) {
+      throw new NotFoundException(`Aficionado con id ${id} no encontrado`);
+    }
+    return fan;
+  }
+
+  async findActiveByIdOrFail(id: number): Promise<Fan> {
+    const fan = await this.findByIdOrFail(id);
+    if (!fan.active) {
+      throw new BadRequestException(`El aficionado "${fan.displayName}" está inactivo`);
+    }
+    return fan;
+  }
+
+  async toPublicDto(fan: Fan): Promise<FanPublicDto> {
+    const presence = await this.presenceService.getPresence(fan.id);
+    return this.fanMapper.toPublicDto(fan, presence.online, presence.lastSeenAt);
   }
 
   private async findByUserOrFail(userId: number): Promise<Fan> {

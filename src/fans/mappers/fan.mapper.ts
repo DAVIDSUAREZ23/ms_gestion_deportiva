@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { TeamMapper } from '../../teams/mappers/team.mapper';
 import { CreateFanProfileDto } from '../dto/create-fan-profile.dto';
+import { FanPublicDto } from '../dto/fan-public.dto';
 import { FanDetailResponseDto, FanResponseDto, FanSummaryDto, FollowedTeamDto, TeamFollowerDto } from '../dto/fan-response.dto';
 import { UpdateFanProfileDto } from '../dto/update-fan-profile.dto';
 import { FanTeam } from '../entities/fan-team.entity';
@@ -17,6 +18,7 @@ export class FanMapper {
     fan.email = dto.email;
     fan.phone = dto.phone ?? null;
     fan.city = dto.city ?? null;
+    fan.allowStrangerMessages = dto.allowStrangerMessages ?? true;
     return fan;
   }
 
@@ -26,6 +28,7 @@ export class FanMapper {
     if (dto.email !== undefined) fan.email = dto.email;
     if (dto.phone !== undefined) fan.phone = dto.phone;
     if (dto.city !== undefined) fan.city = dto.city;
+    if (dto.allowStrangerMessages !== undefined) fan.allowStrangerMessages = dto.allowStrangerMessages;
     return fan;
   }
 
@@ -39,8 +42,20 @@ export class FanMapper {
       userId: fan.userId,
       phone: fan.phone,
       city: fan.city,
-      createdAt: fan.createdAt.toISOString(),
+      allowStrangerMessages: fan.allowStrangerMessages,
+      createdAt: (fan.createdAt ?? new Date()).toISOString(),
       followedTeamsCount,
+    };
+  }
+
+  // Datos que puede ver otro aficionado (sin correo ni teléfono)
+  toPublicDto(fan: Fan, online: boolean, lastSeenAt: string | null): FanPublicDto {
+    return {
+      id: fan.id,
+      displayName: fan.displayName,
+      city: fan.city,
+      online,
+      lastSeenAt,
     };
   }
 

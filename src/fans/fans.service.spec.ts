@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { asRepository, createRepositoryMock, RepositoryMock } from '../common/testing/repository.mock';
+import { PresenceService } from '../presence/presence.service';
 import { TeamMapper } from '../teams/mappers/team.mapper';
 import { WalletsService } from '../wallets/services/wallets.service';
 import { Fan } from './entities/fan.entity';
@@ -15,6 +17,7 @@ function buildFan(overrides: Partial<Fan> = {}): Fan {
     phone: null,
     city: 'Manizales',
     active: true,
+    allowStrangerMessages: true,
     createdAt: new Date('2026-11-01T10:00:00'),
     followedTeams: [],
     ...overrides,
@@ -29,10 +32,16 @@ describe('FansService (Aficionado)', () => {
   beforeEach(() => {
     fansRepository = createRepositoryMock<Fan>();
     walletsService = { createForFan: jest.fn().mockResolvedValue(undefined) };
+    const presenceService = {
+      getPresence: jest.fn().mockResolvedValue({ fanId: 1, online: false, lastSeenAt: null }),
+      getPresences: jest.fn().mockResolvedValue(new Map()),
+    } as unknown as PresenceService;
     service = new FansService(
       asRepository(fansRepository),
+      {} as DataSource,
       new FanMapper(new TeamMapper()),
       walletsService as unknown as WalletsService,
+      presenceService,
     );
   });
 

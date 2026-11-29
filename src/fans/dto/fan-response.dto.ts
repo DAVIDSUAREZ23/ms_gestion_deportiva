@@ -12,6 +12,7 @@ export class FanResponseDto extends FanSummaryDto {
   userId!: number;
   phone!: string | null;
   city!: string | null;
+  allowStrangerMessages!: boolean;
   createdAt!: string;
   followedTeamsCount!: number;
 }

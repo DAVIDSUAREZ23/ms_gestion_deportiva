@@ -4,7 +4,12 @@ import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { BetsModule } from './bets/bets.module';
+import { DomainEventsModule } from './common/events/domain-events.module';
 import { SecurityGuard } from './common/guards/security.guard';
+import { ConversationsModule } from './conversations/conversations.module';
+import { FanBlocksModule } from './fan-blocks/fan-blocks.module';
+import { FriendRequestsModule } from './friend-requests/friend-requests.module';
+import { MessagesModule } from './messages/messages.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PlayerContractsModule } from './player-contracts/player-contracts.module';
 import { PlayerProfilesModule } from './player-profiles/player-profiles.module';
@@ -18,6 +23,7 @@ import { TicketsModule } from './tickets/tickets.module';
 import { VenueSectionsModule } from './venue-sections/venue-sections.module';
 import { FansModule } from './fans/fans.module';
 import { LiveEventsModule } from './gateways/live-events/live-events.module';
+import { ChatModule } from './gateways/chat/chat.module';
 import { GroupsModule } from './groups/groups.module';
 import { MatchAnnotationsModule } from './match-annotations/match-annotations.module';
 import { MatchesModule } from './matches/matches.module';
@@ -32,6 +38,7 @@ import { WalletsModule } from './wallets/wallets.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    DomainEventsModule,
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -76,6 +83,12 @@ import { WalletsModule } from './wallets/wallets.module';
     BetsModule,
     // Eventos en tiempo real (Socket.IO)
     LiveEventsModule,
+    // Chat entre aficionados (amistades, bloqueos, conversaciones y mensajes)
+    FanBlocksModule,
+    FriendRequestsModule,
+    ConversationsModule,
+    MessagesModule,
+    ChatModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: SecurityGuard }],

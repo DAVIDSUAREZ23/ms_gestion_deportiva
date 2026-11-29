@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { PresenceModule } from '../presence/presence.module';
 import { TeamsModule } from '../teams/teams.module';
 import { WalletsModule } from '../wallets/wallets.module';
 import { FanTeam } from './entities/fan-team.entity';
@@ -10,7 +11,7 @@ import { FansService } from './fans.service';
 import { FanMapper } from './mappers/fan.mapper';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Fan, FanTeam]), TeamsModule, WalletsModule],
+  imports: [TypeOrmModule.forFeature([Fan, FanTeam]), TeamsModule, WalletsModule, PresenceModule],
   controllers: [FansController],
   providers: [FansService, FanTeamsService, FanMapper],
   exports: [FansService, FanMapper],

@@ -1,8 +1,10 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { CurrentUserId } from '../common/decorators/current-user-id.decorator';
 import { UpdateStatusDto } from '../common/dto/update-status.dto';
 import { CreateFanProfileDto } from './dto/create-fan-profile.dto';
 import { FollowTeamDto } from './dto/follow-team.dto';
+import { SearchFansQueryDto } from './dto/search-fans-query.dto';
+import { UpdateFanPrivacyDto } from './dto/update-fan-privacy.dto';
 import { UpdateFanProfileDto } from './dto/update-fan-profile.dto';
 import { FanTeamsService } from './fan-teams.service';
 import { FansService } from './fans.service';
@@ -28,6 +30,16 @@ export class FansController {
   @Patch('fans/me')
   updateMyProfile(@CurrentUserId() userId: number, @Body() dto: UpdateFanProfileDto) {
     return this.fansService.updateMyProfile(userId, dto);
+  }
+
+  @Patch('fans/me/privacy')
+  updateMyPrivacy(@CurrentUserId() userId: number, @Body() dto: UpdateFanPrivacyDto) {
+    return this.fansService.updateMyPrivacy(userId, dto);
+  }
+
+  @Get('fans/search')
+  search(@CurrentUserId() userId: number, @Query() query: SearchFansQueryDto) {
+    return this.fansService.search(userId, query);
   }
 
   @Get('fans/me/teams')

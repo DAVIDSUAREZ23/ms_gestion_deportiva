@@ -6,3 +6,4 @@ import { LiveEventsGateway } from './live-events.gateway';
   exports: [LiveEventsGateway],
 })
 export class LiveEventsModule {}
+
