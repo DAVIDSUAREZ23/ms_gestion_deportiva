@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Not, Repository } from 'typeorm';
 import { UpdateStatusDto } from '../../common/dto/update-status.dto';
@@ -7,6 +13,7 @@ import { PaymentGatewayResponseDto } from '../dto/payment-catalog-response.dto';
 import { UpdatePaymentGatewayDto } from '../dto/update-payment-gateway.dto';
 import { PaymentGateway } from '../entities/payment-gateway.entity';
 import { PaymentGatewayMapper } from '../mappers/payment-gateway.mapper';
+import { DEFAULT_PAYMENT_GATEWAY_CODE } from '../payments.constants';
 
 // Catálogo de pasarelas de pago con las que se puede cobrar una apuesta
 @Injectable()
@@ -66,6 +73,26 @@ export class PaymentGatewaysService {
       throw new BadRequestException(`La pasarela "${gateway.name}" está inactiva`);
     }
     return gateway;
+  }
+
+  // Pasarela con la que se cobran las apuestas pagadas con un método guardado.
+  // Prefiere WOMPI; si no está activa, usa la primera activa del catálogo.
+  async findDefaultOrFail(): Promise<PaymentGateway> {
+    const preferred = await this.gatewaysRepository.findOneBy({
+      code: DEFAULT_PAYMENT_GATEWAY_CODE,
+      active: true,
+    });
+    if (preferred) {
+      return preferred;
+    }
+    const fallback = await this.gatewaysRepository.findOne({
+      where: { active: true },
+      order: { id: 'ASC' },
+    });
+    if (!fallback) {
+      throw new ServiceUnavailableException('No hay una pasarela de pago activa');
+    }
+    return fallback;
   }
 
   async findOrFail(id: number): Promise<PaymentGateway> {

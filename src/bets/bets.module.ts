@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { FansModule } from '../fans/fans.module';
+import { FanPaymentMethodsModule } from '../fan-payment-methods/fan-payment-methods.module';
 import { Match } from '../matches/entities/match.entity';
 import { PaymentsModule } from '../payments/payments.module';
 import { TeamsModule } from '../teams/teams.module';
@@ -19,6 +20,7 @@ import { OddsService } from './services/odds.service';
   imports: [
     TypeOrmModule.forFeature([Bet, Match, MatchOdd]),
     FansModule,
+    FanPaymentMethodsModule,
     PaymentsModule,
     TeamsModule,
     VenuesModule,

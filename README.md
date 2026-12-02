@@ -99,6 +99,8 @@ Reglas principales de competencias:
 | Pasarelas | `GET/POST /payment-gateways`, `GET/PATCH /payment-gateways/:id`, `PATCH /payment-gateways/:id/status` |
 | Monedero del aficionado | `POST/GET /fans/me/wallet`, `GET /fans/me/wallet/movements`, `POST /fans/me/wallet/recharges` |
 | Monedero (administración) | `GET /fans/:fanId/wallet`, `POST /wallets/:id/adjustments`, `PATCH /wallets/:id/status`, `DELETE /wallets/:id` |
+| Métodos de pago del aficionado | `POST/GET /fans/me/payment-methods`, `GET/PATCH/DELETE /fans/me/payment-methods/:id`, `PATCH /fans/me/payment-methods/:id/status` |
+| Métodos de pago (administración) | `GET /fans/:fanId/payment-methods` |
 | Cuotas | `GET/POST/PUT /matches/:matchId/odds`, `PATCH /odds/:id` |
 | Apuestas | `GET /bets/upcoming-matches`, `POST/GET /fans/me/bets`, `GET /fans/me/bets/:id`, `POST /fans/me/bets/:id/pay`, `GET /matches/:matchId/bets` |
 
@@ -111,6 +113,19 @@ Reglas principales del monedero:
 - **Eliminar:** solo si el saldo es 0 y no tiene movimientos; si no, se desactiva. Un monedero inactivo no permite recargar, ajustar ni apostar.
 - **Saldo negativo:** solo puede aparecer al revertir una ganancia ya gastada. `availableBalance` se muestra en 0 y no se puede apostar hasta recargar.
 
+Reglas principales de los métodos de pago del aficionado:
+
+- **Tipos:** solo `CARD`, `PSE` y `NEQUI`. El monedero no se registra aquí y `CASH` no se admite por no tener datos únicos verificables.
+- **Datos obligatorios:**
+  - `CARD`: número (13–19 dígitos y Luhn válido), titular, mes y año de vencimiento futuros y CVV de 3–4 dígitos.
+  - `PSE`: banco, tipo de cuenta (`SAVINGS` o `CHECKING`), número de cuenta de 6–20 dígitos y titular.
+  - `NEQUI`: celular colombiano de 10 dígitos que empiece por 3 y titular.
+- **Datos sensibles:** nunca se guardan ni se devuelven el número completo ni el CVV. Solo se conservan los últimos 4, la máscara, la marca de la tarjeta y una huella SHA-256 de los datos normalizados.
+- **Duplicados:** la huella es única entre todos los aficionados; dos personas no pueden registrar la misma tarjeta/cuenta. Al eliminar un método la huella se libera y el mismo dato se puede volver a registrar.
+- **Baja lógica:** `DELETE` marca `deleted_at` y `active = false`; el registro se conserva para el historial de apuestas. Un método inactivo o eliminado no se puede usar para apostar.
+- **Edición:** `PATCH` solo cambia el `alias`; `PATCH .../status` activa o desactiva. Para cambiar el número hay que eliminar y volver a agregar el método.
+- **Propiedad:** cada aficionado solo ve y administra sus propios métodos; el administrador puede consultarlos con `GET /fans/:fanId/payment-methods`.
+
 Reglas principales de apuestas:
 
 - **Una apuesta viva por partido:** un aficionado no puede tener dos apuestas `PENDING_PAYMENT` o `ACTIVE` para el mismo partido. Si la anterior quedó `PAYMENT_FAILED` o `VOID`, puede apostar de nuevo.
@@ -120,11 +135,12 @@ Reglas principales de apuestas:
   - `PUT /matches/:matchId/odds` guarda el set completo: crea o actualiza las selecciones enviadas y desactiva las que no vengan.
   - `GET /matches` permite filtrar por `status`, `tournamentId` y `phaseId`, e incluye las cuotas de cada partido.
 - **Monto:** entre 1.000 y 1.000.000 COP. La ganancia potencial (`amount * odds`) la calcula el servidor.
-- **Pago:** se debita del monedero en la misma transacción que crea la apuesta. Si no hay saldo suficiente, responde 400 y la apuesta no se crea. Se registra con el método `WALLET` y la pasarela `NONE`.
-- **Estados:** `ACTIVE` → `WON`/`LOST`; `VOID` cuando se cancela el partido. `PENDING_PAYMENT` y `PAYMENT_FAILED` solo existen en apuestas anteriores al monedero; el reintento de pago ahora cobra del monedero.
-- **Liquidación:** al registrar o corregir el resultado, `MatchesService` llama a `BetsService.settleMatch`. Ganar acredita `potentialPayout`; corregir `WON` a `LOST` revierte la ganancia; `LOST` a `WON` la acredita; `WON` a `WON` no repite el abono.
-- **Anulación:** al cancelar el partido, las apuestas `ACTIVE` pagadas con `WALLET` devuelven el monto al monedero.
+- **Pago:** si se envía `fanPaymentMethodId`, la apuesta se cobra a ese método del aficionado con una pasarela activa; si se omite, se debita del monedero en la misma transacción que crea la apuesta. Un método ajeno, inactivo o eliminado responde 400/404. Si se paga con el monedero se registra `WALLET`/`NONE`; si se paga con tarjeta/PSE/Nequi se guarda el tipo, el método usado y un snapshot legible (`payment_method_label` y `payment_method_masked`).
+- **Estados:** con monedero la apuesta nace `ACTIVE`; con un método guardado nace `PENDING_PAYMENT`, pasa a `ACTIVE` si la pasarela aprueba o a `PAYMENT_FAILED` si rechaza. La apuesta rechazada se puede reintentar con `POST /fans/me/bets/:id/pay`, que repite el método original; si ya no está disponible, el aficionado debe elegir otro.
+- **Liquidación:** al registrar o corregir el resultado, `MatchesService` llama a `BetsService.settleMatch`. Ganar acredita `potentialPayout` al monedero sin importar el método de pago; corregir `WON` a `LOST` revierte la ganancia; `LOST` a `WON` la acredita; `WON` a `WON` no repite el abono.
+- **Anulación:** al cancelar el partido, las apuestas `ACTIVE` devuelven el monto al monedero, sin importar si se pagaron con monedero o con tarjeta/PSE/Nequi.
 - **Concurrencia:** el débito bloquea la fila del aficionado y la del monedero (`SELECT ... FOR UPDATE`), así dos apuestas simultáneas no pueden gastar el mismo saldo.
+- **Migración:** `1796100000000-AddFanPaymentMethods` crea `fan_payment_methods` y agrega a `bets` la referencia al método usado y su snapshot (`payment_method_label`, `payment_method_masked`). Las apuestas existentes reciben una etiqueta legible según el catálogo.
 - **Notificaciones:** los avisos de anotación y resultado incluyen también a los apostadores con pago aprobado.
 
 ### Chat entre aficionados
@@ -222,6 +238,8 @@ Debe exponer `POST /send-chat-notification` sobre la misma base configurada en `
    - `POST/GET /api/fans/me/blocks`, `DELETE /api/fans/me/blocks/:blockedFanId`
    - `GET /api/fans/me/conversations`, `GET /api/fans/me/conversations/requests`, `PATCH /api/fans/me/conversations/:id/accept|decline`
    - `POST /api/fans/me/messages`, `GET /api/fans/me/conversations/:id/messages`, `PATCH /api/fans/me/conversations/:id/read`
+   - `POST/GET /api/fans/me/payment-methods`, `GET/PATCH/DELETE /api/fans/me/payment-methods/:id`, `PATCH /api/fans/me/payment-methods/:id/status`
+   - `GET /api/fans/:fanId/payment-methods` (solo administración)
    - `GET /api/fans/me` (se usa para validar el WebSocket)
    - Las rutas de administración existentes no cambian.
 

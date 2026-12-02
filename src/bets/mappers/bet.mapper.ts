@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { FanMapper } from '../../fans/mappers/fan.mapper';
+import { FanPaymentMethodMapper } from '../../fan-payment-methods/mappers/fan-payment-method.mapper';
 import { Match } from '../../matches/entities/match.entity';
 import { PaymentGatewayMapper } from '../../payments/mappers/payment-gateway.mapper';
 import { PaymentMethodMapper } from '../../payments/mappers/payment-method.mapper';
@@ -16,6 +17,7 @@ export class BetMapper {
     private readonly venueMapper: VenueMapper,
     private readonly paymentMethodMapper: PaymentMethodMapper,
     private readonly paymentGatewayMapper: PaymentGatewayMapper,
+    private readonly fanPaymentMethodMapper: FanPaymentMethodMapper,
     private readonly fanMapper: FanMapper,
     private readonly oddMapper: OddMapper,
   ) {}
@@ -49,6 +51,11 @@ export class BetMapper {
       potentialPayout: bet.potentialPayout,
       status: bet.status,
       paymentMethod: this.paymentMethodMapper.toSummaryDto(bet.paymentMethod),
+      fanPaymentMethod: bet.fanPaymentMethod
+        ? this.fanPaymentMethodMapper.toSummaryDto(bet.fanPaymentMethod)
+        : null,
+      paymentMethodLabel: bet.paymentMethodLabel ?? bet.paymentMethod?.name ?? 'No registrado',
+      paymentMethodMasked: bet.paymentMethodMasked,
       paymentGateway: this.paymentGatewayMapper.toSummaryDto(bet.paymentGateway),
       paymentReference: bet.paymentReference,
       placedAt: (bet.placedAt ?? new Date()).toISOString(),

@@ -9,6 +9,7 @@ import {
 } from 'typeorm';
 import { DecimalTransformer } from '../../common/transformers/decimal.transformer';
 import { Fan } from '../../fans/entities/fan.entity';
+import { FanPaymentMethod } from '../../fan-payment-methods/entities/fan-payment-method.entity';
 import { Match } from '../../matches/entities/match.entity';
 import { PaymentGateway } from '../../payments/entities/payment-gateway.entity';
 import { PaymentMethod } from '../../payments/entities/payment-method.entity';
@@ -64,13 +65,28 @@ export class Bet {
   @Column({ type: 'enum', enum: BetStatus, default: BetStatus.PENDING_PAYMENT })
   status!: BetStatus;
 
+  // Tipo de pago del catálogo: WALLET, CARD, PSE o NEQUI
   @ManyToOne(() => PaymentMethod, { nullable: false, onDelete: 'NO ACTION' })
   @JoinColumn({ name: 'payment_method_id' })
   paymentMethod!: PaymentMethod;
 
+  // Método guardado del aficionado (tarjeta/PSE/Nequi). Es null cuando se paga con el monedero.
+  // Si algún día se borra físicamente, la apuesta conserva el snapshot de abajo.
+  @ManyToOne(() => FanPaymentMethod, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'fan_payment_method_id' })
+  fanPaymentMethod!: FanPaymentMethod | null;
+
   @ManyToOne(() => PaymentGateway, { nullable: false, onDelete: 'NO ACTION' })
   @JoinColumn({ name: 'payment_gateway_id' })
   paymentGateway!: PaymentGateway;
+
+  // Etiqueta congelada del método usado, p. ej. "Visa **** 4242" o "Monedero"
+  @Column({ name: 'payment_method_label', type: 'varchar', length: 80, nullable: true })
+  paymentMethodLabel!: string | null;
+
+  // Máscara congelada del método usado, para conservar el historial aunque se elimine
+  @Column({ name: 'payment_method_masked', type: 'varchar', length: 40, nullable: true })
+  paymentMethodMasked!: string | null;
 
   // Referencia que devuelve la pasarela; única para no cobrar dos veces el mismo pago
   @Column({ name: 'payment_reference', type: 'varchar', length: 100, unique: true, nullable: true })

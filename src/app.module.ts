@@ -8,6 +8,7 @@ import { DomainEventsModule } from './common/events/domain-events.module';
 import { SecurityGuard } from './common/guards/security.guard';
 import { ConversationsModule } from './conversations/conversations.module';
 import { FanBlocksModule } from './fan-blocks/fan-blocks.module';
+import { FanPaymentMethodsModule } from './fan-payment-methods/fan-payment-methods.module';
 import { FriendRequestsModule } from './friend-requests/friend-requests.module';
 import { MessagesModule } from './messages/messages.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -75,6 +76,8 @@ import { WalletsModule } from './wallets/wallets.module';
     FansModule,
     // Monedero del aficionado (recargas, ajustes, ganancias y devoluciones)
     WalletsModule,
+    // Métodos de pago guardados por cada aficionado (tarjeta, PSE y Nequi)
+    FanPaymentMethodsModule,
     // Boletería (Localidad y Boleto)
     VenueSectionsModule,
     TicketsModule,

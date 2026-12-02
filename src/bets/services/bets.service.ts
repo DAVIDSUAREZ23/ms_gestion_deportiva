@@ -1,10 +1,18 @@
 import { randomBytes } from 'node:crypto';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, MoreThan, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, MoreThan, Not, Repository } from 'typeorm';
 import { roundMoney } from '../../common/utils/money.utils';
+import { Fan } from '../../fans/entities/fan.entity';
 import { FansService } from '../../fans/fans.service';
+import { FanPaymentMethod } from '../../fan-payment-methods/entities/fan-payment-method.entity';
+import { FanPaymentMethodMapper } from '../../fan-payment-methods/mappers/fan-payment-method.mapper';
+import { FanPaymentMethodsService } from '../../fan-payment-methods/fan-payment-methods.service';
 import { Match, MatchStatus } from '../../matches/entities/match.entity';
+import { PaymentGateway } from '../../payments/entities/payment-gateway.entity';
+import { PaymentMethod } from '../../payments/entities/payment-method.entity';
+import { PAYMENT_GATEWAY } from '../../payments/gateways/payment-gateway.port';
+import type { PaymentChargeResult, PaymentGatewayPort } from '../../payments/gateways/payment-gateway.port';
 import { PaymentGatewaysService } from '../../payments/services/payment-gateways.service';
 import { PaymentMethodsService } from '../../payments/services/payment-methods.service';
 import { NO_PAYMENT_GATEWAY_CODE, WALLET_PAYMENT_METHOD_CODE } from '../../wallets/wallets.constants';
@@ -27,6 +35,7 @@ const BET_MATCH_RELATIONS = {
 const BET_RELATIONS = {
   fan: true,
   paymentMethod: true,
+  fanPaymentMethod: { paymentMethod: true },
   paymentGateway: true,
   match: BET_MATCH_RELATIONS,
 } as const;
@@ -48,6 +57,9 @@ export class BetsService {
     private readonly walletsService: WalletsService,
     private readonly paymentMethodsService: PaymentMethodsService,
     private readonly paymentGatewaysService: PaymentGatewaysService,
+    private readonly fanPaymentMethodsService: FanPaymentMethodsService,
+    private readonly fanPaymentMethodMapper: FanPaymentMethodMapper,
+    @Inject(PAYMENT_GATEWAY) private readonly paymentGateway: PaymentGatewayPort,
     private readonly betMapper: BetMapper,
   ) {}
 
@@ -69,23 +81,40 @@ export class BetsService {
     this.ensureOpenForBetting(match);
     const odd = await this.oddsService.findActiveOrFail(match.id, dto.selection);
     this.ensureAmount(dto.amount);
-    const [paymentMethod, paymentGateway] = await this.findWalletFunding();
 
-    const bet = Object.assign(new Bet(), {
-      code: this.generateCode(),
+    // Pago con tarjeta/PSE/Nequi: se cobra al método guardado y no se toca el monedero
+    if (dto.fanPaymentMethodId !== undefined) {
+      const savedMethod = await this.fanPaymentMethodsService.findActiveOwnedOrFail(
+        fan.id,
+        dto.fanPaymentMethodId,
+      );
+      const gateway = await this.paymentGatewaysService.findDefaultOrFail();
+      const bet = this.buildBet(
+        fan,
+        match,
+        dto,
+        odd.odds,
+        savedMethod.paymentMethod,
+        savedMethod,
+        gateway,
+        BetStatus.PENDING_PAYMENT,
+      );
+      const pending = await this.savePending(bet, fan.id);
+      return this.betMapper.toResponseDto(await this.chargePendingBet(pending));
+    }
+
+    // Pago con monedero: se debita el saldo en la misma transacción que crea la apuesta
+    const [paymentMethod, paymentGateway] = await this.findWalletFunding();
+    const bet = this.buildBet(
       fan,
       match,
-      selection: dto.selection,
-      amount: dto.amount,
-      odds: odd.odds,
-      potentialPayout: roundMoney(dto.amount * odd.odds),
-      status: BetStatus.ACTIVE,
+      dto,
+      odd.odds,
       paymentMethod,
+      null,
       paymentGateway,
-      paymentReference: null,
-      paidAt: new Date(),
-      settledAt: null,
-    });
+      BetStatus.ACTIVE,
+    );
 
     // El bloqueo del aficionado serializa dos apuestas simultáneas y el del monedero evita gastar dos veces el saldo
     const saved = await this.saveWithFunds(bet, fan.id);
@@ -112,7 +141,7 @@ export class BetsService {
     return this.betMapper.toResponseDto(bet);
   }
 
-  // Reintento del pago de una apuesta antigua que quedó rechazada; ahora se cobra del monedero
+  // Reintento del pago de una apuesta rechazada: repite el método original o cobra del monedero
   async retryPayment(userId: number, betId: number): Promise<BetResponseDto> {
     const bet = await this.betsRepository.findOne({
       where: { id: betId, fan: { userId } },
@@ -125,9 +154,30 @@ export class BetsService {
       throw new BadRequestException('Solo se puede reintentar el pago de una apuesta rechazada');
     }
     this.ensureOpenForBetting(bet.match);
+
+    if (bet.fanPaymentMethod) {
+      const savedMethod = await this.fanPaymentMethodsService.findActiveOwnedOrFail(
+        bet.fan.id,
+        bet.fanPaymentMethod.id,
+      );
+      const gateway = await this.paymentGatewaysService.findDefaultOrFail();
+      bet.fanPaymentMethod = savedMethod;
+      bet.paymentMethod = savedMethod.paymentMethod;
+      bet.paymentGateway = gateway;
+      bet.paymentMethodLabel = this.fanPaymentMethodMapper.toLabel(savedMethod);
+      bet.paymentMethodMasked = savedMethod.maskedNumber;
+      bet.status = BetStatus.PENDING_PAYMENT;
+      bet.paidAt = null;
+      bet.paymentReference = null;
+      const pending = await this.savePending(bet, bet.fan.id);
+      return this.betMapper.toResponseDto(await this.chargePendingBet(pending));
+    }
+
     const [paymentMethod, paymentGateway] = await this.findWalletFunding();
     bet.paymentMethod = paymentMethod;
     bet.paymentGateway = paymentGateway;
+    bet.paymentMethodLabel = 'Monedero';
+    bet.paymentMethodMasked = null;
     return this.betMapper.toResponseDto(await this.retryWithFunds(bet));
   }
 
@@ -157,9 +207,8 @@ export class BetsService {
     await this.dataSource.transaction(async (manager) => {
       for (const bet of bets) {
         const nextStatus = bet.selection === outcome ? BetStatus.WON : BetStatus.LOST;
-        if (bet.paymentMethod?.code === WALLET_PAYMENT_METHOD_CODE) {
-          await this.syncWalletWithResult(bet, nextStatus, manager);
-        }
+        // Las ganancias siempre se acreditan al monedero, sin importar con qué método se pagó
+        await this.syncWalletWithResult(bet, nextStatus, manager);
         bet.status = nextStatus;
         bet.settledAt = settledAt;
       }
@@ -181,8 +230,8 @@ export class BetsService {
     const settledAt = new Date();
     await this.dataSource.transaction(async (manager) => {
       for (const bet of bets) {
-        // Solo se devuelve lo que salió del monedero; las apuestas viejas con pasarela no se reembolsan aquí
-        if (bet.status === BetStatus.ACTIVE && bet.paymentMethod?.code === WALLET_PAYMENT_METHOD_CODE) {
+        // Toda apuesta ya cobrada se devuelve al monedero, sin importar el método original
+        if (bet.status === BetStatus.ACTIVE) {
           await this.walletsService.refundBet(manager, bet.fan.id, bet.amount, bet);
         }
         bet.status = BetStatus.VOID;
@@ -195,6 +244,81 @@ export class BetsService {
   // Usado por el partido: no se puede eliminar ni cambiar de equipos si tiene apuestas
   hasBets(matchId: number): Promise<boolean> {
     return this.betsRepository.existsBy({ match: { id: matchId } });
+  }
+
+  // Arma la apuesta con los datos congelados del método usado (para el historial)
+  private buildBet(
+    fan: Fan,
+    match: Match,
+    dto: CreateBetDto,
+    odds: number,
+    paymentMethod: PaymentMethod,
+    fanPaymentMethod: FanPaymentMethod | null,
+    paymentGateway: PaymentGateway,
+    status: BetStatus,
+  ): Bet {
+    return Object.assign(new Bet(), {
+      code: this.generateCode(),
+      fan,
+      match,
+      selection: dto.selection,
+      amount: dto.amount,
+      odds,
+      potentialPayout: roundMoney(dto.amount * odds),
+      status,
+      paymentMethod,
+      fanPaymentMethod,
+      paymentGateway,
+      paymentMethodLabel: fanPaymentMethod
+        ? this.fanPaymentMethodMapper.toLabel(fanPaymentMethod)
+        : 'Monedero',
+      paymentMethodMasked: fanPaymentMethod?.maskedNumber ?? null,
+      paymentReference: null,
+      paidAt: status === BetStatus.ACTIVE ? new Date() : null,
+      settledAt: null,
+    });
+  }
+
+  // Registra la apuesta pendiente antes de llamar a la pasarela
+  private savePending(bet: Bet, fanId: number): Promise<Bet> {
+    return this.dataSource.transaction(async (manager) => {
+      await manager.query('SELECT id FROM fans WHERE id = ? FOR UPDATE', [fanId]);
+      await this.ensureNoLiveBet(manager, fanId, bet.match.id, bet.id);
+      return manager.getRepository(Bet).save(bet);
+    });
+  }
+
+  // Cobra la apuesta pendiente con la pasarela configurada y la deja activa o rechazada
+  private async chargePendingBet(bet: Bet): Promise<Bet> {
+    let result: PaymentChargeResult;
+    try {
+      result = await this.paymentGateway.charge({
+        reference: bet.code,
+        amount: bet.amount,
+        paymentMethodCode: bet.paymentMethod.code,
+        gatewayCode: bet.paymentGateway.code,
+      });
+    } catch (error) {
+      await this.markPaymentFailed(bet);
+      throw error;
+    }
+
+    if (!result.approved) {
+      await this.markPaymentFailed(bet);
+      throw new BadRequestException('La pasarela rechazó el pago de la apuesta');
+    }
+
+    bet.status = BetStatus.ACTIVE;
+    bet.paidAt = new Date();
+    bet.paymentReference = result.reference;
+    return this.betsRepository.save(bet);
+  }
+
+  private async markPaymentFailed(bet: Bet): Promise<void> {
+    bet.status = BetStatus.PAYMENT_FAILED;
+    bet.paidAt = null;
+    bet.paymentReference = null;
+    await this.betsRepository.save(bet);
   }
 
   // Método y pasarela con los que se registra una apuesta pagada con el monedero
@@ -229,11 +353,17 @@ export class BetsService {
     });
   }
 
-  private async ensureNoLiveBet(manager: EntityManager, fanId: number, matchId: number): Promise<void> {
+  private async ensureNoLiveBet(
+    manager: EntityManager,
+    fanId: number,
+    matchId: number,
+    excludeBetId?: number,
+  ): Promise<void> {
     const blocking = await manager.getRepository(Bet).existsBy({
       fan: { id: fanId },
       match: { id: matchId },
       status: In([BetStatus.PENDING_PAYMENT, BetStatus.ACTIVE]),
+      ...(excludeBetId !== undefined && { id: Not(excludeBetId) }),
     });
     if (blocking) {
       throw new ConflictException('Ya tienes una apuesta pendiente o activa para este partido');

@@ -1,4 +1,5 @@
 import { FanSummaryDto } from '../../fans/dto/fan-response.dto';
+import { FanPaymentMethodSummaryDto } from '../../fan-payment-methods/dto/fan-payment-method-response.dto';
 import {
   PaymentGatewaySummaryDto,
   PaymentMethodSummaryDto,
@@ -34,6 +35,11 @@ export class BetResponseDto {
   potentialPayout!: number;
   status!: BetStatus;
   paymentMethod!: PaymentMethodSummaryDto;
+  // Método guardado usado, si la apuesta se pagó con tarjeta/PSE/Nequi
+  fanPaymentMethod!: FanPaymentMethodSummaryDto | null;
+  // Snapshot legible del método usado, válido aunque el método se haya eliminado
+  paymentMethodLabel!: string;
+  paymentMethodMasked!: string | null;
   paymentGateway!: PaymentGatewaySummaryDto;
   paymentReference!: string | null;
   placedAt!: string;
