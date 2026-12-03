@@ -26,7 +26,12 @@ export enum BetStatus {
   LOST = 'LOST',
   // El partido se canceló y la apuesta se anula
   VOID = 'VOID',
+  // El aficionado la canceló antes del partido
+  CANCELLED = 'CANCELLED',
 }
+
+// Estados finales: la apuesta ya está liquidada y no vuelve a liquidarse
+export const SETTLED_BET_STATUSES = [BetStatus.WON, BetStatus.LOST, BetStatus.VOID, BetStatus.CANCELLED];
 
 // Apuesta de un aficionado a un resultado de un partido, pagada con un método y una pasarela
 @Entity('bets')
@@ -100,4 +105,8 @@ export class Bet {
 
   @Column({ name: 'settled_at', type: 'datetime', nullable: true })
   settledAt!: Date | null;
+
+  // Valor pagado (ganada: monto × cuota), cero (perdida) o devuelto (anulada o cancelada) al liquidar
+  @Column({ name: 'settled_amount', type: 'decimal', precision: 12, scale: 2, nullable: true, transformer: DecimalTransformer })
+  settledAmount!: number | null;
 }

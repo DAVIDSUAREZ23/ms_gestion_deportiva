@@ -23,4 +23,9 @@ export class TournamentVenuesController {
   findByTournament(@Param('tournamentId', ParseIntPipe) tournamentId: number) {
     return this.tournamentVenuesService.findByTournament(tournamentId);
   }
+
+  @Get('venues/:venueId/tournaments')
+  findByVenue(@Param('venueId', ParseIntPipe) venueId: number) {
+    return this.tournamentVenuesService.findByVenue(venueId);
+  }
 }

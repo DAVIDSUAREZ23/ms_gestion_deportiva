@@ -17,10 +17,11 @@ import { PaymentGatewaysService } from '../../payments/services/payment-gateways
 import { PaymentMethodsService } from '../../payments/services/payment-methods.service';
 import { NO_PAYMENT_GATEWAY_CODE, WALLET_PAYMENT_METHOD_CODE } from '../../wallets/wallets.constants';
 import { WalletsService } from '../../wallets/services/wallets.service';
+import { BetNotificationsService } from '../../notifications/bet-notifications.service';
 import { MAX_BET_AMOUNT, MIN_BET_AMOUNT } from '../bets.constants';
 import { BetResponseDto, UpcomingBetMatchDto } from '../dto/bet-response.dto';
 import { CreateBetDto } from '../dto/create-bet.dto';
-import { Bet, BetStatus } from '../entities/bet.entity';
+import { Bet, BetStatus, SETTLED_BET_STATUSES } from '../entities/bet.entity';
 import { BetSelection } from '../entities/match-odd.entity';
 import { BetMapper } from '../mappers/bet.mapper';
 import { OddsService } from './odds.service';
@@ -40,12 +41,20 @@ const BET_RELATIONS = {
   match: BET_MATCH_RELATIONS,
 } as const;
 
+// Lo que necesita la liquidación: el monedero del aficionado, su correo y los equipos para el aviso
+const SETTLEMENT_RELATIONS = {
+  fan: true,
+  paymentMethod: true,
+  match: { homeTeam: true, awayTeam: true },
+} as const;
+
 const UPCOMING_MATCH_RELATIONS = {
   ...BET_MATCH_RELATIONS,
   odds: true,
 } as const;
 
-// Apuestas de los aficionados: una apuesta viva por partido, pagada con el monedero y liquidada con el resultado
+// Apuestas de los aficionados (HU-GC-11): una apuesta viva por partido, pagada con el monedero o un método guardado,
+// liquidada una sola vez con el resultado oficial
 @Injectable()
 export class BetsService {
   constructor(
@@ -61,6 +70,7 @@ export class BetsService {
     private readonly fanPaymentMethodMapper: FanPaymentMethodMapper,
     @Inject(PAYMENT_GATEWAY) private readonly paymentGateway: PaymentGatewayPort,
     private readonly betMapper: BetMapper,
+    private readonly betNotifications: BetNotificationsService,
   ) {}
 
   // Partidos programados y futuros que tienen al menos una cuota activa
@@ -100,7 +110,7 @@ export class BetsService {
         BetStatus.PENDING_PAYMENT,
       );
       const pending = await this.savePending(bet, fan.id);
-      return this.betMapper.toResponseDto(await this.chargePendingBet(pending));
+      return this.placed(await this.chargePendingBet(pending));
     }
 
     // Pago con monedero: se debita el saldo en la misma transacción que crea la apuesta
@@ -118,7 +128,7 @@ export class BetsService {
 
     // El bloqueo del aficionado serializa dos apuestas simultáneas y el del monedero evita gastar dos veces el saldo
     const saved = await this.saveWithFunds(bet, fan.id);
-    return this.betMapper.toResponseDto(saved);
+    return this.placed(saved);
   }
 
   async findMine(userId: number): Promise<BetResponseDto[]> {
@@ -170,7 +180,7 @@ export class BetsService {
       bet.paidAt = null;
       bet.paymentReference = null;
       const pending = await this.savePending(bet, bet.fan.id);
-      return this.betMapper.toResponseDto(await this.chargePendingBet(pending));
+      return this.placed(await this.chargePendingBet(pending));
     }
 
     const [paymentMethod, paymentGateway] = await this.findWalletFunding();
@@ -178,7 +188,37 @@ export class BetsService {
     bet.paymentGateway = paymentGateway;
     bet.paymentMethodLabel = 'Monedero';
     bet.paymentMethodMasked = null;
-    return this.betMapper.toResponseDto(await this.retryWithFunds(bet));
+    return this.placed(await this.retryWithFunds(bet));
+  }
+
+  // Cancelación del aficionado: solo antes de que empiece el partido; lo ya cobrado se devuelve al monedero
+  async cancelMine(userId: number, betId: number): Promise<BetResponseDto> {
+    const bet = await this.betsRepository.findOne({
+      where: { id: betId, fan: { userId } },
+      relations: BET_RELATIONS,
+    });
+    if (!bet) {
+      throw new NotFoundException('No tienes una apuesta con ese id');
+    }
+    if (bet.status !== BetStatus.ACTIVE && bet.status !== BetStatus.PAYMENT_FAILED) {
+      throw new BadRequestException('Solo se puede cancelar una apuesta activa o con el pago rechazado');
+    }
+    if (bet.match.status !== MatchStatus.SCHEDULED || new Date(bet.match.scheduledAt) <= new Date()) {
+      throw new BadRequestException('El partido ya empezó: la apuesta no se puede cancelar');
+    }
+
+    const refund = bet.status === BetStatus.ACTIVE ? bet.amount : 0;
+    await this.dataSource.transaction(async (manager) => {
+      if (refund > 0) {
+        await this.walletsService.refundBet(manager, bet.fan.id, refund, bet);
+      }
+      this.closeBet(bet, BetStatus.CANCELLED, refund, new Date());
+      await manager.getRepository(Bet).save(bet);
+    });
+    if (refund > 0) {
+      this.betNotifications.notifySettled(bet);
+    }
+    return this.betMapper.toResponseDto(bet);
   }
 
   async findByMatch(matchId: number): Promise<BetResponseDto[]> {
@@ -191,14 +231,12 @@ export class BetsService {
     return bets.map((bet) => this.betMapper.toResponseDto(bet, true));
   }
 
-  // Liquida las apuestas cuando se registra o corrige el resultado del partido
+  // Liquida una sola vez las apuestas activas con el resultado oficial: ganada paga monto × cuota (la cuota
+  // congelada al apostar) y perdida paga cero. Las ya liquidadas no cambian aunque luego se corrija el resultado.
   async settleMatch(matchId: number, homeScore: number, awayScore: number): Promise<void> {
     const bets = await this.betsRepository.find({
-      where: {
-        match: { id: matchId },
-        status: In([BetStatus.ACTIVE, BetStatus.WON, BetStatus.LOST]),
-      },
-      relations: { fan: true, paymentMethod: true },
+      where: { match: { id: matchId }, status: BetStatus.ACTIVE },
+      relations: SETTLEMENT_RELATIONS,
     });
     if (bets.length === 0) return;
 
@@ -206,39 +244,42 @@ export class BetsService {
     const settledAt = new Date();
     await this.dataSource.transaction(async (manager) => {
       for (const bet of bets) {
-        const nextStatus = bet.selection === outcome ? BetStatus.WON : BetStatus.LOST;
-        // Las ganancias siempre se acreditan al monedero, sin importar con qué método se pagó
-        await this.syncWalletWithResult(bet, nextStatus, manager);
-        bet.status = nextStatus;
-        bet.settledAt = settledAt;
+        if (bet.selection === outcome) {
+          // Las ganancias siempre se acreditan al monedero, sin importar con qué método se pagó
+          await this.walletsService.creditBetWin(manager, bet.fan.id, bet.potentialPayout, bet);
+          this.closeBet(bet, BetStatus.WON, bet.potentialPayout, settledAt);
+        } else {
+          this.closeBet(bet, BetStatus.LOST, 0, settledAt);
+        }
       }
       await manager.getRepository(Bet).save(bets);
     });
+    bets.forEach((bet) => this.betNotifications.notifySettled(bet));
   }
 
-  // Anula las apuestas vivas cuando el partido se cancela y devuelve el monto al monedero
+  // Anula las apuestas vivas cuando el partido se cancela: lo ya cobrado se devuelve al monedero
   async voidMatch(matchId: number): Promise<void> {
     const bets = await this.betsRepository.find({
       where: {
         match: { id: matchId },
         status: In([BetStatus.PENDING_PAYMENT, BetStatus.ACTIVE]),
       },
-      relations: { fan: true, paymentMethod: true },
+      relations: SETTLEMENT_RELATIONS,
     });
     if (bets.length === 0) return;
 
     const settledAt = new Date();
     await this.dataSource.transaction(async (manager) => {
       for (const bet of bets) {
-        // Toda apuesta ya cobrada se devuelve al monedero, sin importar el método original
-        if (bet.status === BetStatus.ACTIVE) {
-          await this.walletsService.refundBet(manager, bet.fan.id, bet.amount, bet);
+        const refund = bet.status === BetStatus.ACTIVE ? bet.amount : 0;
+        if (refund > 0) {
+          await this.walletsService.refundBet(manager, bet.fan.id, refund, bet);
         }
-        bet.status = BetStatus.VOID;
-        bet.settledAt = settledAt;
+        this.closeBet(bet, BetStatus.VOID, refund, settledAt);
       }
       await manager.getRepository(Bet).save(bets);
     });
+    bets.filter((bet) => (bet.settledAmount ?? 0) > 0).forEach((bet) => this.betNotifications.notifySettled(bet));
   }
 
   // Usado por el partido: no se puede eliminar ni cambiar de equipos si tiene apuestas
@@ -276,6 +317,7 @@ export class BetsService {
       paymentReference: null,
       paidAt: status === BetStatus.ACTIVE ? new Date() : null,
       settledAt: null,
+      settledAmount: null,
     });
   }
 
@@ -370,17 +412,22 @@ export class BetsService {
     }
   }
 
-  // Ajusta el saldo según la transición de la apuesta: paga al ganar y revierte si una ganancia se convierte en derrota
-  private async syncWalletWithResult(
-    bet: Bet,
-    nextStatus: BetStatus,
-    manager: EntityManager,
-  ): Promise<void> {
-    if (nextStatus === BetStatus.WON && bet.status !== BetStatus.WON) {
-      await this.walletsService.creditBetWin(manager, bet.fan.id, bet.potentialPayout, bet);
-    } else if (nextStatus === BetStatus.LOST && bet.status === BetStatus.WON) {
-      await this.walletsService.reverseBetWin(manager, bet.fan.id, bet.potentialPayout, bet);
+  // Deja la apuesta en su estado final con el valor pagado o devuelto; una apuesta cerrada no se vuelve a liquidar
+  private closeBet(bet: Bet, status: BetStatus, settledAmount: number, settledAt: Date): void {
+    if (SETTLED_BET_STATUSES.includes(bet.status)) {
+      throw new ConflictException(`La apuesta ${bet.code} ya fue liquidada`);
     }
+    bet.status = status;
+    bet.settledAmount = roundMoney(settledAmount);
+    bet.settledAt = settledAt;
+  }
+
+  // Avisa al aficionado cuando la apuesta queda registrada y pagada
+  private placed(bet: Bet): BetResponseDto {
+    if (bet.status === BetStatus.ACTIVE) {
+      this.betNotifications.notifyPlaced(bet);
+    }
+    return this.betMapper.toResponseDto(bet);
   }
 
   private async findMatchOrFail(id: number): Promise<Match> {

@@ -61,6 +61,7 @@ export class BetMapper {
       placedAt: (bet.placedAt ?? new Date()).toISOString(),
       paidAt: bet.paidAt ? new Date(bet.paidAt).toISOString() : null,
       settledAt: bet.settledAt ? new Date(bet.settledAt).toISOString() : null,
+      settledAmount: bet.settledAmount ?? null,
       ...(withFan && { fan: this.fanMapper.toSummaryDto(bet.fan) }),
     };
   }

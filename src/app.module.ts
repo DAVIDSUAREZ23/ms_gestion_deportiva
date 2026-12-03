@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
+import { BallsModule } from './balls/balls.module';
 import { BetsModule } from './bets/bets.module';
 import { DomainEventsModule } from './common/events/domain-events.module';
 import { SecurityGuard } from './common/guards/security.guard';
@@ -27,6 +28,7 @@ import { LiveEventsModule } from './gateways/live-events/live-events.module';
 import { ChatModule } from './gateways/chat/chat.module';
 import { GroupsModule } from './groups/groups.module';
 import { MatchAnnotationsModule } from './match-annotations/match-annotations.module';
+import { MatchTrackingModule } from './match-tracking/match-tracking.module';
 import { MatchesModule } from './matches/matches.module';
 import { PhasesModule } from './phases/phases.module';
 import { TournamentOverviewModule } from './tournament-overview/tournament-overview.module';
@@ -71,6 +73,8 @@ import { WalletsModule } from './wallets/wallets.module';
     GroupsModule,
     MatchesModule,
     MatchAnnotationsModule,
+    MatchTrackingModule,
+    BallsModule,
     TournamentOverviewModule,
     // Aficionados (Aficionado y Aficionado Equipo)
     FansModule,

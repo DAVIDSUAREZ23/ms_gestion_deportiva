@@ -45,6 +45,8 @@ export class BetResponseDto {
   placedAt!: string;
   paidAt!: string | null;
   settledAt!: string | null;
+  // Valor pagado o devuelto al liquidar; null mientras la apuesta no se liquida
+  settledAmount!: number | null;
   // Solo en la consulta del administrador
   fan?: FanSummaryDto;
 }

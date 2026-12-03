@@ -12,3 +12,8 @@ export class VenueSectionResponseDto extends VenueSectionSummaryDto {
   capacity!: number;
   active!: boolean;
 }
+
+export class VenueSectionDetailResponseDto extends VenueSectionResponseDto {
+  // Boletos vigentes vendidos en la localidad (entre todos los partidos)
+  activeTickets!: number;
+}

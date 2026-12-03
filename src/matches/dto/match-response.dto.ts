@@ -18,4 +18,6 @@ export class MatchResponseDto {
   bracketPosition!: number | null;
   // true cuando el partido ya tiene resultado oficial registrado
   hasResult!: boolean;
+  // Venta de boletos habilitada por el administrador
+  ticketSalesEnabled!: boolean;
 }

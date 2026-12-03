@@ -54,6 +54,10 @@ export class Match {
   @Column({ name: 'bracket_position', type: 'int', nullable: true })
   bracketPosition!: number | null;
 
+  // El administrador abre o cierra la venta de boletos del partido (HU-GE-04)
+  @Column({ name: 'ticket_sales_enabled', default: true })
+  ticketSalesEnabled!: boolean;
+
   @OneToMany(() => MatchAnnotation, (annotation) => annotation.match)
   annotations!: MatchAnnotation[];
 

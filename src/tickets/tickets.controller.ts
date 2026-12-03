@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { CurrentUserId } from '../common/decorators/current-user-id.decorator';
 import { BuyTicketDto } from './dto/buy-ticket.dto';
+import { UpdateTicketSalesDto } from './dto/update-ticket-sales.dto';
 import { TicketsService } from './tickets.service';
 
 @Controller()
@@ -15,6 +16,11 @@ export class TicketsController {
   @Get('matches/:matchId/availability')
   getAvailability(@Param('matchId', ParseIntPipe) matchId: number) {
     return this.ticketsService.getAvailability(matchId);
+  }
+
+  @Patch('matches/:matchId/ticket-sales')
+  setTicketSales(@Param('matchId', ParseIntPipe) matchId: number, @Body() dto: UpdateTicketSalesDto) {
+    return this.ticketsService.setTicketSales(matchId, dto);
   }
 
   @Get('matches/:matchId/tickets')

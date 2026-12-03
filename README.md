@@ -143,6 +143,27 @@ Reglas principales de apuestas:
 - **Migración:** `1796100000000-AddFanPaymentMethods` crea `fan_payment_methods` y agrega a `bets` la referencia al método usado y su snapshot (`payment_method_label`, `payment_method_masked`). Las apuestas existentes reciben una etiqueta legible según el catálogo.
 - **Notificaciones:** los avisos de anotación y resultado incluyen también a los apostadores con pago aprobado.
 
+### Seguimiento del partido en la pizarra (HU-GC-09)
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST/GET/PATCH/DELETE` | `/balls`, `/balls/:id`, `/balls/:id/status` | Catálogo de pelotas (código único y deporte). Una pelota usada en partidos no se elimina, se desactiva. |
+| `GET` | `/matches/:id/tracking` | Pizarra: jugadores del partido (contrato vigente con local o visitante), pelota, estado y última posición de cada uno. |
+| `POST` | `/matches/:id/tracking` | Inicia el seguimiento con `{ ballId }`; la pelota debe ser del deporte del torneo. |
+| `PATCH` | `/matches/:id/tracking/finish` | Finaliza sin borrar nada: solo deja de aceptar posiciones. |
+| `POST` | `/matches/:id/positions` | `{ positions: [{ target: PLAYER\|BALL, playerId?, x, y }] }` con `x`, `y` de 0 a 100. Se publica en el evento Socket.IO `match_tracking`. |
+| `GET` | `/matches/:id/positions?limit=` | Recorrido registrado en orden cronológico. |
+
+Simulador de posiciones: `npm run simulate:tracking -- --match <id> [--ball <id>] [--steps 120] [--interval 1000] [--finish]`.
+
+### Escenarios y venta de entradas (HU-GE-01 a HU-GE-05)
+
+- Un escenario puede estar dentro de otro (`parentId`, un solo nivel); se registran ciudad, dirección y descripción. `GET /venues/:id` trae sus escenarios internos y cuántas localidades, torneos y partidos tiene. Solo se elimina si no tiene nada de eso.
+- `GET /venues/:id/tournaments`: torneos en los que se usa un escenario. `GET /venue-sections/:id`: detalle de una localidad con sus boletos vigentes.
+- `PATCH /matches/:id/ticket-sales` `{ enabled }` abre o cierra la venta de un partido.
+- `POST /fans/me/tickets` exige `fanPaymentMethodId`: se reserva el cupo, se cobra con la pasarela y el boleto queda `ACTIVE` (con su referencia de pago) o `PAYMENT_FAILED`.
+- Apuestas: se liquidan una sola vez con el primer resultado oficial y guardan `settledAmount` (monto × cuota, 0 o lo devuelto). `PATCH /fans/me/bets/:id/cancel` cancela antes del partido y devuelve lo cobrado al monedero. Se avisa al aficionado al registrar y al liquidar.
+
 ### Chat entre aficionados
 
 | Recurso | Rutas |

@@ -30,6 +30,7 @@ export class MatchMapper {
       awayScore: match.awayScore,
       bracketPosition: match.bracketPosition,
       hasResult: match.status === MatchStatus.FINISHED,
+      ticketSalesEnabled: match.ticketSalesEnabled ?? true,
     };
   }
 

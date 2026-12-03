@@ -22,6 +22,15 @@ export type LiveEvent = {
 
 export const LIVE_EVENT_NAME = 'new_notification';
 
+export const TRACKING_EVENT_NAME = 'match_tracking';
+
+// Actualización de la pizarra de un partido; las posiciones son públicas como el marcador
+export type TrackingUpdate = {
+  matchId: number;
+  status: string;
+  positions: { target: string; playerId: number | null; ballId: number | null; x: number; y: number; recordedAt: string }[];
+};
+
 // Canal en tiempo real (Socket.IO) que comparte el mismo puerto HTTP del microservicio.
 // Cada evento trae su tournamentId para que el cliente decida si le interesa.
 @WebSocketGateway({
@@ -51,5 +60,10 @@ export class LiveEventsGateway implements OnGatewayConnection, OnGatewayDisconne
   // Los servicios de negocio publican sin conocer detalles de Socket.IO
   broadcast(event: LiveEvent): void {
     this.server?.emit(LIVE_EVENT_NAME, event);
+  }
+
+  // Posiciones del seguimiento (HU-GC-09): cada pizarra filtra por su matchId
+  broadcastTracking(update: TrackingUpdate): void {
+    this.server?.emit(TRACKING_EVENT_NAME, update);
   }
 }

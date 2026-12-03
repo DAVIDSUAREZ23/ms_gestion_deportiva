@@ -62,6 +62,17 @@ export class TournamentVenuesService {
     return this.tournamentVenueMapper.toResponseDtoList(links);
   }
 
+  // Torneos en los que se encuentra asignado un escenario
+  async findByVenue(venueId: number): Promise<TournamentVenueResponseDto[]> {
+    await this.venuesService.findOrFail(venueId);
+    const links = await this.tournamentVenuesRepository.find({
+      where: { venue: { id: venueId } },
+      relations: WITH_TOURNAMENT_AND_VENUE,
+      order: { tournament: { startDate: 'DESC' } },
+    });
+    return this.tournamentVenueMapper.toResponseDtoList(links);
+  }
+
   // Usado por los partidos: si el torneo tiene escenarios asignados, el partido debe jugarse en uno de ellos
   async ensureVenueAllowed(tournament: Tournament, venue: Venue): Promise<void> {
     const assigned = await this.tournamentVenuesRepository.find({

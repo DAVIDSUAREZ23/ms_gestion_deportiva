@@ -61,6 +61,7 @@ export function buildMatch(phase: Phase, overrides: Partial<Match> = {}): Match 
     homeScore: null,
     awayScore: null,
     bracketPosition: null,
+    ticketSalesEnabled: true,
     ...overrides,
   });
 }

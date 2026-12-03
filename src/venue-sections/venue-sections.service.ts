@@ -7,7 +7,7 @@ import { Venue } from '../venues/entities/venue.entity';
 import { VenuesService } from '../venues/venues.service';
 import { CreateVenueSectionDto } from './dto/create-venue-section.dto';
 import { UpdateVenueSectionDto } from './dto/update-venue-section.dto';
-import { VenueSectionResponseDto } from './dto/venue-section-response.dto';
+import { VenueSectionDetailResponseDto, VenueSectionResponseDto } from './dto/venue-section-response.dto';
 import { VenueSection } from './entities/venue-section.entity';
 import { VenueSectionMapper } from './mappers/venue-section.mapper';
 
@@ -37,6 +37,13 @@ export class VenueSectionsService {
       order: { price: 'DESC', name: 'ASC' },
     });
     return this.sectionMapper.toResponseDtoList(sections);
+  }
+
+  // Detalle de una localidad con los boletos vigentes vendidos en ella
+  async findOne(id: number): Promise<VenueSectionDetailResponseDto> {
+    const section = await this.findOrFail(id);
+    const activeTickets = await this.ticketsRepository.countBy({ section: { id }, status: TicketStatus.ACTIVE });
+    return { ...this.sectionMapper.toResponseDto(section), activeTickets };
   }
 
   async update(id: number, dto: UpdateVenueSectionDto): Promise<VenueSectionResponseDto> {

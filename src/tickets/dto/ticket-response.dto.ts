@@ -12,6 +12,7 @@ export class TicketMatchDto {
   awayTeam!: TeamSummaryDto;
   scheduledAt!: string;
   venue!: VenueSummaryDto | null;
+  ticketSalesEnabled!: boolean;
 }
 
 export class TicketResponseDto {
@@ -21,6 +22,10 @@ export class TicketResponseDto {
   section!: VenueSectionSummaryDto;
   price!: number;
   status!: TicketStatus;
+  // Método con el que se pagó y referencia de la pasarela (null en boletos sin pago electrónico)
+  paymentMethodLabel!: string | null;
+  paymentReference!: string | null;
+  paidAt!: string | null;
   purchasedAt!: string;
   cancelledAt!: string | null;
   // Solo en la consulta del administrador

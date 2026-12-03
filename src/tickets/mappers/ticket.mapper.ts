@@ -25,6 +25,7 @@ export class TicketMapper {
       awayTeam: this.teamMapper.toSummaryDto(match.awayTeam),
       scheduledAt: new Date(match.scheduledAt).toISOString(),
       venue: match.venue ? this.venueMapper.toSummaryDto(match.venue) : null,
+      ticketSalesEnabled: match.ticketSalesEnabled ?? true,
     };
   }
 
@@ -36,6 +37,9 @@ export class TicketMapper {
       section: this.sectionMapper.toSummaryDto(ticket.section),
       price: ticket.price,
       status: ticket.status,
+      paymentMethodLabel: ticket.paymentMethodLabel ?? null,
+      paymentReference: ticket.paymentReference ?? null,
+      paidAt: ticket.paidAt ? new Date(ticket.paidAt).toISOString() : null,
       purchasedAt: (ticket.purchasedAt ?? new Date()).toISOString(),
       cancelledAt: ticket.cancelledAt ? ticket.cancelledAt.toISOString() : null,
       ...(withFan && { fan: this.fanMapper.toSummaryDto(ticket.fan) }),

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { buildMatch, buildPhase } from '../common/testing/competition.fixtures';
 import { asRepository, createRepositoryMock, RepositoryMock } from '../common/testing/repository.mock';
@@ -19,6 +19,7 @@ import { PaymentMethodsService } from '../payments/services/payment-methods.serv
 import { PhaseType } from '../phases/entities/phase.entity';
 import { TeamMapper } from '../teams/mappers/team.mapper';
 import { VenueMapper } from '../venues/mappers/venue.mapper';
+import { BetNotificationsService } from '../notifications/bet-notifications.service';
 import { WalletsService } from '../wallets/services/wallets.service';
 import { Bet, BetStatus } from './entities/bet.entity';
 import { BetSelection, MatchOdd } from './entities/match-odd.entity';
@@ -68,6 +69,7 @@ function buildBet(overrides: Partial<Bet> = {}): Bet {
     placedAt: new Date('2999-02-01T15:00:00'),
     paidAt: new Date('2999-02-01T15:00:00'),
     settledAt: null,
+    settledAmount: null,
     ...overrides,
   });
 }
@@ -87,6 +89,7 @@ describe('BetsService (Apuestas)', () => {
   let paymentGatewaysService: { findActiveByCodeOrFail: jest.Mock; findDefaultOrFail: jest.Mock };
   let fanPaymentMethodsService: { findActiveOwnedOrFail: jest.Mock };
   let gatewayPort: { charge: jest.Mock };
+  let betNotifications: { notifyPlaced: jest.Mock; notifySettled: jest.Mock };
   let service: BetsService;
 
   beforeEach(() => {
@@ -113,6 +116,8 @@ describe('BetsService (Apuestas)', () => {
     gatewayPort = {
       charge: jest.fn().mockResolvedValue({ approved: true, reference: 'SIM-AP-1' }),
     };
+
+    betNotifications = { notifyPlaced: jest.fn(), notifySettled: jest.fn() };
 
     const manager = {
       query: jest.fn().mockResolvedValue([]),
@@ -142,6 +147,7 @@ describe('BetsService (Apuestas)', () => {
         new FanMapper(teamMapper),
         new OddMapper(),
       ),
+      betNotifications as unknown as BetNotificationsService,
     );
   });
 
@@ -254,7 +260,7 @@ describe('BetsService (Apuestas)', () => {
     expect(result[0].odds[0].matchId).toBe(50);
   });
 
-  it('settleMatch marca WON al acertar, LOST al fallar y acredita la ganancia', async () => {
+  it('settleMatch marca WON al acertar, LOST al fallar, guarda el valor pagado y avisa al aficionado', async () => {
     const winner = buildBet({ id: 1, selection: BetSelection.HOME });
     const loser = buildBet({ id: 2, selection: BetSelection.AWAY });
     betsRepository.find.mockResolvedValue([winner, loser]);
@@ -262,32 +268,31 @@ describe('BetsService (Apuestas)', () => {
     await service.settleMatch(MATCH.id, 2, 1);
 
     expect(winner.status).toBe(BetStatus.WON);
+    expect(winner.settledAmount).toBe(25000);
     expect(loser.status).toBe(BetStatus.LOST);
+    expect(loser.settledAmount).toBe(0);
     expect(winner.settledAt).not.toBeNull();
     expect(walletsService.creditBetWin).toHaveBeenCalledWith(expect.anything(), FAN.id, 25000, winner);
-    expect(walletsService.reverseBetWin).not.toHaveBeenCalled();
     expect(betsRepository.save).toHaveBeenCalledWith([winner, loser]);
+    expect(betNotifications.notifySettled).toHaveBeenCalledTimes(2);
   });
 
-  it('settleMatch corrige WON a LOST y revierte la ganancia', async () => {
-    const bet = buildBet({ selection: BetSelection.AWAY, status: BetStatus.WON });
-    betsRepository.find.mockResolvedValue([bet]);
+  it('settleMatch solo liquida apuestas activas: una ya liquidada no se vuelve a liquidar', async () => {
+    betsRepository.find.mockResolvedValue([]);
 
-    await service.settleMatch(MATCH.id, 2, 1);
+    await service.settleMatch(MATCH.id, 0, 3);
 
-    expect(bet.status).toBe(BetStatus.LOST);
-    expect(walletsService.reverseBetWin).toHaveBeenCalledWith(expect.anything(), FAN.id, 25000, bet);
-    expect(walletsService.creditBetWin).not.toHaveBeenCalled();
-  });
-
-  it('settleMatch no vuelve a pagar una apuesta que ya estaba WON', async () => {
-    const bet = buildBet({ selection: BetSelection.HOME, status: BetStatus.WON });
-    betsRepository.find.mockResolvedValue([bet]);
-
-    await service.settleMatch(MATCH.id, 2, 1);
-
+    expect(betsRepository.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { match: { id: MATCH.id }, status: BetStatus.ACTIVE } }),
+    );
     expect(walletsService.creditBetWin).not.toHaveBeenCalled();
     expect(walletsService.reverseBetWin).not.toHaveBeenCalled();
+  });
+
+  it('settleMatch rechaza liquidar dos veces la misma apuesta', async () => {
+    betsRepository.find.mockResolvedValue([buildBet({ status: BetStatus.WON })]);
+
+    await expect(service.settleMatch(MATCH.id, 2, 1)).rejects.toThrow(ConflictException);
   });
 
   it('settleMatch acredita las ganancias al monedero aunque se haya pagado con pasarela', async () => {
@@ -312,6 +317,7 @@ describe('BetsService (Apuestas)', () => {
     await service.voidMatch(MATCH.id);
 
     expect(active.status).toBe(BetStatus.VOID);
+    expect(active.settledAmount).toBe(10000);
     expect(active.settledAt).not.toBeNull();
     expect(walletsService.refundBet).toHaveBeenCalledWith(expect.anything(), FAN.id, 10000, active);
   });
@@ -323,7 +329,47 @@ describe('BetsService (Apuestas)', () => {
     await service.voidMatch(MATCH.id);
 
     expect(pending.status).toBe(BetStatus.VOID);
+    expect(pending.settledAmount).toBe(0);
     expect(walletsService.refundBet).not.toHaveBeenCalled();
+  });
+
+  it('create avisa al aficionado que la apuesta quedó registrada', async () => {
+    await service.create(FAN.userId, createDto);
+
+    expect(betNotifications.notifyPlaced).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancelMine antes del partido cancela la apuesta y devuelve lo apostado al monedero', async () => {
+    const bet = buildBet({ status: BetStatus.ACTIVE });
+    betsRepository.findOne.mockResolvedValue(bet);
+
+    const result = await service.cancelMine(FAN.userId, bet.id);
+
+    expect(result.status).toBe(BetStatus.CANCELLED);
+    expect(result.settledAmount).toBe(10000);
+    expect(walletsService.refundBet).toHaveBeenCalledWith(expect.anything(), FAN.id, 10000, bet);
+    expect(betNotifications.notifySettled).toHaveBeenCalledWith(bet);
+  });
+
+  it('cancelMine con el partido iniciado responde solicitud inválida', async () => {
+    betsRepository.findOne.mockResolvedValue(
+      buildBet({ match: buildMatch(PHASE, { scheduledAt: new Date('2000-01-01T15:00:00') }) }),
+    );
+
+    await expect(service.cancelMine(FAN.userId, 1)).rejects.toThrow(BadRequestException);
+    expect(walletsService.refundBet).not.toHaveBeenCalled();
+  });
+
+  it('cancelMine de una apuesta ya liquidada responde solicitud inválida', async () => {
+    betsRepository.findOne.mockResolvedValue(buildBet({ status: BetStatus.WON }));
+
+    await expect(service.cancelMine(FAN.userId, 1)).rejects.toThrow(BadRequestException);
+  });
+
+  it('cancelMine de una apuesta ajena responde no encontrado', async () => {
+    betsRepository.findOne.mockResolvedValue(null);
+
+    await expect(service.cancelMine(FAN.userId, 1)).rejects.toThrow(NotFoundException);
   });
 
   it('retryPayment solo se permite sobre una apuesta rechazada', async () => {

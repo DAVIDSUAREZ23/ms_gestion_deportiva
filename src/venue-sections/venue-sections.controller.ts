@@ -18,6 +18,11 @@ export class VenueSectionsController {
     return this.sectionsService.findByVenue(venueId);
   }
 
+  @Get('venue-sections/:id')
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.sectionsService.findOne(id);
+  }
+
   @Patch('venue-sections/:id/status')
   updateStatus(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateStatusDto) {
     return this.sectionsService.updateStatus(id, dto);

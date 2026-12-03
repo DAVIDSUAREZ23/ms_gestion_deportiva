@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { FanPaymentMethodsModule } from '../fan-payment-methods/fan-payment-methods.module';
 import { FansModule } from '../fans/fans.module';
 import { Match } from '../matches/entities/match.entity';
 import { MatchesModule } from '../matches/matches.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { TeamsModule } from '../teams/teams.module';
 import { VenueSection } from '../venue-sections/entities/venue-section.entity';
 import { VenueSectionsModule } from '../venue-sections/venue-sections.module';
@@ -21,6 +23,8 @@ import { TicketsService } from './tickets.service';
     VenueSectionsModule,
     TeamsModule,
     VenuesModule,
+    FanPaymentMethodsModule,
+    PaymentsModule,
   ],
   controllers: [TicketsController],
   providers: [TicketsService, TicketMapper, TicketsRepository],
