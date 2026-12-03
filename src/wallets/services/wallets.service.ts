@@ -61,7 +61,7 @@ export class WalletsService {
 
   // El aficionado crea su monedero una sola vez; queda asociado a su perfil
   async createForUser(userId: number): Promise<WalletResponseDto> {
-    const fan = await this.fansRepository.findOneBy({ userId });
+    const fan = await this.fansRepository.findOneBy({ person: { userId } });
     if (!fan) {
       throw new NotFoundException('Aún no tienes perfil de aficionado');
     }
@@ -280,7 +280,7 @@ export class WalletsService {
 
   private async findByUserOrFail(userId: number): Promise<Wallet> {
     const wallet = await this.walletsRepository.findOne({
-      where: { fan: { userId } },
+      where: { fan: { person: { userId } } },
       relations: { fan: true },
     });
     if (!wallet) {

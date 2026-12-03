@@ -8,7 +8,6 @@ import { LiveEventsGateway } from '../gateways/live-events/live-events.gateway';
 import { Match, MatchStatus } from '../matches/entities/match.entity';
 import { PhaseType } from '../phases/entities/phase.entity';
 import { PlayerContract } from '../player-contracts/entities/player-contract.entity';
-import { Player } from '../players/entities/player.entity';
 import { Sport } from '../sports/entities/sport.entity';
 import { SportMapper } from '../sports/mappers/sport.mapper';
 import { TeamMapper } from '../teams/mappers/team.mapper';
@@ -18,12 +17,13 @@ import { TrackedPosition, TrackingTarget } from './entities/tracked-position.ent
 import { TrackingMapper } from './mappers/tracking.mapper';
 import { MatchTrackingService } from './match-tracking.service';
 import { TrackedPositionsRepository } from './repositories/tracked-positions.repository';
+import { playerWith } from '../common/testing/person.fixtures';
 
 const PHASE = buildPhase(PhaseType.GROUP_STAGE, { tournament: buildTournament({ sport: SPORT }) });
 const MATCH = buildMatch(PHASE);
 const BALL = Object.assign(new Ball(), { id: 1, code: 'BAL-001', brand: 'Golty', model: null, sport: SPORT, active: true });
-const STRIKER = Object.assign(new Player(), { id: 30, firstName: 'Dayro', lastName: 'Moreno', position: 'Delantero', active: true });
-const KEEPER = Object.assign(new Player(), { id: 31, firstName: 'Álvaro', lastName: 'Montero', position: 'Portero', active: true });
+const STRIKER = playerWith({ id: 30, firstName: 'Dayro', lastName: 'Moreno', position: 'Delantero', active: true });
+const KEEPER = playerWith({ id: 31, firstName: 'Álvaro', lastName: 'Montero', position: 'Portero', active: true });
 const CONTRACTS = [
   Object.assign(new PlayerContract(), { id: 1, player: STRIKER, team: HOME }),
   Object.assign(new PlayerContract(), { id: 2, player: KEEPER, team: AWAY }),

@@ -58,7 +58,7 @@ export class PlayerSkillsService {
     const assignments = await this.playerSkillsRepository.find({
       where: { skill: { id: skillId } },
       relations: WITH_PLAYER_AND_SKILL,
-      order: { player: { lastName: 'ASC' } },
+      order: { player: { person: { lastName: 'ASC' } } },
     });
     return this.playerSkillMapper.toResponseDtoList(assignments);
   }
@@ -69,7 +69,7 @@ export class PlayerSkillsService {
       skill: { id: skill.id },
     });
     if (assigned) {
-      throw new ConflictException(`${player.firstName} ${player.lastName} ya tiene la habilidad "${skill.name}"`);
+      throw new ConflictException(`${player.person.firstName} ${player.person.lastName} ya tiene la habilidad "${skill.name}"`);
     }
   }
 }

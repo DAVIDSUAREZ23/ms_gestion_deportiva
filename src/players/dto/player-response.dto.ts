@@ -8,6 +8,9 @@ export class PlayerSummaryDto {
 }
 
 export class PlayerResponseDto extends PlayerSummaryDto {
+  // Persona (clase padre) a la que pertenece el perfil de jugador
+  personId!: number;
+  hasAccount!: boolean;
   firstName!: string;
   lastName!: string;
   birthDate!: string;

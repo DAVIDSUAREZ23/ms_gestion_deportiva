@@ -9,10 +9,12 @@ export class CreateFanProfileDto {
   @MaxLength(100, { message: 'El nombre no puede superar 100 caracteres' })
   displayName!: string;
 
+  // Si la persona ya completó sus datos personales, el correo y el teléfono se toman de ella
   @Trim()
+  @IsOptional()
   @IsEmail({}, { message: 'El correo no es válido' })
   @MaxLength(120, { message: 'El correo no puede superar 120 caracteres' })
-  email!: string;
+  email?: string;
 
   @TrimToNull()
   @IsOptional()

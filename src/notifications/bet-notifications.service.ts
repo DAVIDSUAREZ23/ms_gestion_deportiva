@@ -48,11 +48,11 @@ export class BetNotificationsService {
 
   // Sin esperar la respuesta: registrar o liquidar una apuesta no debe tardar por el correo
   private deliver(bet: Bet, subject: string, message: string, details: string[]): void {
-    if (!bet.fan?.email) {
+    if (!bet.fan?.person.email) {
       this.logger.log(`[notificación] ${subject} → sin correo del aficionado`);
       return;
     }
-    this.logger.log(`[notificación] ${subject} → ${bet.fan.email}`);
-    void this.notificationsClient.sendMatchNotification({ recipients: [bet.fan.email], subject, message, details });
+    this.logger.log(`[notificación] ${subject} → ${bet.fan.person.email}`);
+    void this.notificationsClient.sendMatchNotification({ recipients: [bet.fan.person.email], subject, message, details });
   }
 }

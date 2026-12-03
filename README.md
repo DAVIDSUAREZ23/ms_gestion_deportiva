@@ -154,15 +154,34 @@ Reglas principales de apuestas:
 | `POST` | `/matches/:id/positions` | `{ positions: [{ target: PLAYER\|BALL, playerId?, x, y }] }` con `x`, `y` de 0 a 100. Se publica en el evento Socket.IO `match_tracking`. |
 | `GET` | `/matches/:id/positions?limit=` | Recorrido registrado en orden cronológico. |
 
-Simulador de posiciones: `npm run simulate:tracking -- --match <id> [--ball <id>] [--steps 120] [--interval 1000] [--finish]`.
+**Coordenadas por WebSocket (script de Python):** el script `scripts/simulador_seguimiento.py` inicia sesión, se conecta con `python-socketio` al namespace `/tracking` y envía coordenadas aleatorias con los eventos `tracking.board`, `tracking.start`, `tracking.positions` y `tracking.finish` (cada evento se autoriza con el mismo permiso de su endpoint REST). El servidor guarda las posiciones y las retransmite a las pizarras en el evento `match_tracking`.
+
+```bash
+python -m venv scripts/.venv
+scripts/.venv/Scripts/pip install -r scripts/requirements.txt
+scripts/.venv/Scripts/python scripts/simulador_seguimiento.py --match <id> --ball <id> --steps 120 --interval 1
+```
 
 ### Escenarios y venta de entradas (HU-GE-01 a HU-GE-05)
 
 - Un escenario puede estar dentro de otro (`parentId`, un solo nivel); se registran ciudad, dirección y descripción. `GET /venues/:id` trae sus escenarios internos y cuántas localidades, torneos y partidos tiene. Solo se elimina si no tiene nada de eso.
 - `GET /venues/:id/tournaments`: torneos en los que se usa un escenario. `GET /venue-sections/:id`: detalle de una localidad con sus boletos vigentes.
 - `PATCH /matches/:id/ticket-sales` `{ enabled }` abre o cierra la venta de un partido.
-- `POST /fans/me/tickets` exige `fanPaymentMethodId`: se reserva el cupo, se cobra con la pasarela y el boleto queda `ACTIVE` (con su referencia de pago) o `PAYMENT_FAILED`.
+- **Venta de entradas con ePayco:** `POST /fans/me/tickets` reserva el cupo 15 minutos y devuelve el checkout de ePayco con el valor exacto. El aficionado paga en ePayco (modo pruebas, tarjetas de prueba de ePayco) y ePayco le envía el correo. La confirmación llega por `POST /payments/epayco/confirmation` (pública, la llama ePayco; requiere URL pública) o al volver a la página de respuesta con `POST /fans/me/tickets/epayco/verify { refPayco }`, que consulta la transacción en ePayco. En ambos casos se valida la firma (`P_CUST_ID_CLIENTE` y `P_KEY`), la factura y el valor, y queda registrada en `epayco_transactions`. Variables: `EPAYCO_PUBLIC_KEY`, `EPAYCO_P_CUST_ID_CLIENTE`, `EPAYCO_P_KEY`, `EPAYCO_TEST`, `EPAYCO_RESPONSE_URL` y `EPAYCO_CONFIRMATION_URL` (ver `.env.example`).
 - Apuestas: se liquidan una sola vez con el primer resultado oficial y guardan `settledAmount` (monto × cuota, 0 o lo devuelto). `PATCH /fans/me/bets/:id/cancel` cancela antes del partido y devuelve lo cobrado al monedero. Se avisa al aficionado al registrar y al liquidar.
+
+### Herencia Persona → Hincha / Jugador
+
+`persons` es la tabla padre con los datos comunes (usuario, documento, nombres, nacimiento, correo y teléfono); `fans` y `players` son tablas hijas con lo propio de cada perfil (`person_id` único). Una misma persona puede ser hincha y jugador a la vez. Quien se registra con su correo completa su perfil:
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/persons/me` | Persona del usuario y sus perfiles (`roles`: `HINCHA`, `JUGADOR`). |
+| `PUT` | `/persons/me` | Crea o actualiza los datos personales. Si el administrador ya registró a esa persona como jugador con el mismo documento, la cuenta se enlaza a ella. |
+| `POST` | `/persons/me/fan` | Agrega el perfil de hincha. |
+| `POST` | `/persons/me/player` | Agrega el perfil de jugador (exige documento y fecha de nacimiento). |
+
+Al crear un jugador, el administrador reutiliza la persona con ese documento si ya existe (por ejemplo, un hincha registrado).
 
 ### Chat entre aficionados
 

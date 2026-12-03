@@ -5,7 +5,6 @@ import { ConversationParticipantStatus } from '../conversation-participants/enti
 import { ConversationsService } from '../conversations/conversations.service';
 import { Conversation } from '../conversations/entities/conversation.entity';
 import { FanBlocksService } from '../fan-blocks/fan-blocks.service';
-import { Fan } from '../fans/entities/fan.entity';
 import { FansService } from '../fans/fans.service';
 import { FriendRequestsService } from '../friend-requests/friend-requests.service';
 import { ChatNotificationsService } from '../notifications/chat-notifications.service';
@@ -14,8 +13,9 @@ import { Message, MessageType } from './entities/message.entity';
 import { MessageMapper } from './mappers/message.mapper';
 import { MessagesRepository } from './repositories/messages.repository';
 import { MAX_PENDING_STRANGER_REQUESTS, MessagesService } from './messages.service';
+import { fanWith } from '../common/testing/person.fixtures';
 
-const SENDER = Object.assign(new Fan(), {
+const SENDER = fanWith({
   id: 1,
   userId: 10,
   displayName: 'Ana',
@@ -24,7 +24,7 @@ const SENDER = Object.assign(new Fan(), {
   active: true,
 });
 
-const RECIPIENT = Object.assign(new Fan(), {
+const RECIPIENT = fanWith({
   id: 2,
   userId: 20,
   displayName: 'Beto',
@@ -148,7 +148,7 @@ describe('MessagesService (Chat)', () => {
 
   it('rechaza mensajes de desconocidos si el receptor no los permite', async () => {
     fansService.findActiveByIdOrFail.mockResolvedValue(
-      Object.assign(new Fan(), { ...RECIPIENT, allowStrangerMessages: false }),
+      fanWith({ ...RECIPIENT, allowStrangerMessages: false }),
     );
 
     await expect(service.send(10, { recipientFanId: 2, content: 'Hola' })).rejects.toBeInstanceOf(

@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { DataSource } from 'typeorm';
 import { buildMatch, buildPhase } from '../common/testing/competition.fixtures';
 import { asRepository, createRepositoryMock, RepositoryMock } from '../common/testing/repository.mock';
-import { Fan } from '../fans/entities/fan.entity';
 import { FansService } from '../fans/fans.service';
 import { FanMapper } from '../fans/mappers/fan.mapper';
 import { FanPaymentMethod } from '../fan-payment-methods/entities/fan-payment-method.entity';
@@ -27,10 +26,11 @@ import { BetMapper } from './mappers/bet.mapper';
 import { OddMapper } from './mappers/odd.mapper';
 import { BetsService } from './services/bets.service';
 import { OddsService } from './services/odds.service';
+import { fanWith } from '../common/testing/person.fixtures';
 
 const PHASE = buildPhase(PhaseType.GROUP_STAGE);
 const MATCH = buildMatch(PHASE, { scheduledAt: new Date('2999-02-10T15:00:00') });
-const FAN = Object.assign(new Fan(), { id: 4, userId: 7, displayName: 'Ana', email: 'ana@correo.com', active: true });
+const FAN = fanWith({ id: 4, userId: 7, displayName: 'Ana', email: 'ana@correo.com', active: true });
 const ODD = Object.assign(new MatchOdd(), { id: 1, match: MATCH, selection: BetSelection.HOME, odds: 2.5, active: true });
 const WALLET_METHOD = Object.assign(new PaymentMethod(), { id: 1, code: 'WALLET', name: 'Monedero', active: true });
 const CARD_METHOD = Object.assign(new PaymentMethod(), { id: 2, code: 'CARD', name: 'Tarjeta', active: true });
@@ -334,7 +334,7 @@ describe('BetsService (Apuestas)', () => {
   });
 
   it('create avisa al aficionado que la apuesta quedó registrada', async () => {
-    await service.create(FAN.userId, createDto);
+    await service.create(FAN.person.userId!, createDto);
 
     expect(betNotifications.notifyPlaced).toHaveBeenCalledTimes(1);
   });
@@ -343,7 +343,7 @@ describe('BetsService (Apuestas)', () => {
     const bet = buildBet({ status: BetStatus.ACTIVE });
     betsRepository.findOne.mockResolvedValue(bet);
 
-    const result = await service.cancelMine(FAN.userId, bet.id);
+    const result = await service.cancelMine(FAN.person.userId!, bet.id);
 
     expect(result.status).toBe(BetStatus.CANCELLED);
     expect(result.settledAmount).toBe(10000);
@@ -356,20 +356,20 @@ describe('BetsService (Apuestas)', () => {
       buildBet({ match: buildMatch(PHASE, { scheduledAt: new Date('2000-01-01T15:00:00') }) }),
     );
 
-    await expect(service.cancelMine(FAN.userId, 1)).rejects.toThrow(BadRequestException);
+    await expect(service.cancelMine(FAN.person.userId!, 1)).rejects.toThrow(BadRequestException);
     expect(walletsService.refundBet).not.toHaveBeenCalled();
   });
 
   it('cancelMine de una apuesta ya liquidada responde solicitud inválida', async () => {
     betsRepository.findOne.mockResolvedValue(buildBet({ status: BetStatus.WON }));
 
-    await expect(service.cancelMine(FAN.userId, 1)).rejects.toThrow(BadRequestException);
+    await expect(service.cancelMine(FAN.person.userId!, 1)).rejects.toThrow(BadRequestException);
   });
 
   it('cancelMine de una apuesta ajena responde no encontrado', async () => {
     betsRepository.findOne.mockResolvedValue(null);
 
-    await expect(service.cancelMine(FAN.userId, 1)).rejects.toThrow(NotFoundException);
+    await expect(service.cancelMine(FAN.person.userId!, 1)).rejects.toThrow(NotFoundException);
   });
 
   it('retryPayment solo se permite sobre una apuesta rechazada', async () => {

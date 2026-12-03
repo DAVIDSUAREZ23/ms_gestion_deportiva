@@ -53,7 +53,7 @@ export class TrackingMapper {
     const { player, team } = contract;
     return {
       id: player.id,
-      name: `${player.firstName} ${player.lastName}`,
+      name: `${player.person.firstName} ${player.person.lastName}`,
       position: player.position,
       teamId: team.id,
       side: team.id === match.homeTeam.id ? 'HOME' : 'AWAY',

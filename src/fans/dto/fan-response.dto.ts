@@ -10,6 +10,8 @@ export class FanSummaryDto {
 
 export class FanResponseDto extends FanSummaryDto {
   userId!: number;
+  // Persona (clase padre) a la que pertenece el perfil de hincha
+  personId!: number;
   phone!: string | null;
   city!: string | null;
   allowStrangerMessages!: boolean;

@@ -1,32 +1,28 @@
 import { randomBytes } from 'node:crypto';
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, MoreThan, Repository } from 'typeorm';
-import { FanPaymentMethodsService } from '../fan-payment-methods/fan-payment-methods.service';
-import { FanPaymentMethodMapper } from '../fan-payment-methods/mappers/fan-payment-method.mapper';
+import { DataSource, MoreThan, Repository } from 'typeorm';
 import { FansService } from '../fans/fans.service';
 import { Match, MatchStatus } from '../matches/entities/match.entity';
 import { MATCH_RELATIONS, MatchesService } from '../matches/matches.service';
-import { PAYMENT_GATEWAY } from '../payments/gateways/payment-gateway.port';
-import type { PaymentChargeResult, PaymentGatewayPort } from '../payments/gateways/payment-gateway.port';
-import { PaymentGatewaysService } from '../payments/services/payment-gateways.service';
+import { PaymentGateway } from '../payments/entities/payment-gateway.entity';
 import { VenueSection } from '../venue-sections/entities/venue-section.entity';
 import { VenueSectionMapper } from '../venue-sections/mappers/venue-section.mapper';
 import { VenueSectionsService } from '../venue-sections/venue-sections.service';
 import { BuyTicketDto } from './dto/buy-ticket.dto';
 import { UpdateTicketSalesDto } from './dto/update-ticket-sales.dto';
 import { SectionAvailabilityDto, TicketMatchDto, TicketResponseDto } from './dto/ticket-response.dto';
-import { SEAT_HOLDING_STATUSES, Ticket, TicketStatus } from './entities/ticket.entity';
+import { RESERVATION_MINUTES, Ticket, TicketStatus } from './entities/ticket.entity';
 import { TicketMapper } from './mappers/ticket.mapper';
 import { TicketsRepository } from './repositories/tickets.repository';
 
-const TICKET_RELATIONS = {
+export const TICKET_RELATIONS = {
   match: MATCH_RELATIONS,
   section: true,
 } as const;
 
-// Boleto (HU-GE-04): compra con pago electrónico, cancelación del aficionado, disponibilidad por localidad
-// y consulta del administrador
+// Boleto (HU-GE-04): reserva del cupo (el pago lo confirma ePayco), cancelación del aficionado,
+// disponibilidad por localidad y consulta del administrador
 @Injectable()
 export class TicketsService {
   constructor(
@@ -39,10 +35,6 @@ export class TicketsService {
     private readonly sectionMapper: VenueSectionMapper,
     private readonly ticketMapper: TicketMapper,
     private readonly customTicketsRepository: TicketsRepository,
-    private readonly fanPaymentMethodsService: FanPaymentMethodsService,
-    private readonly fanPaymentMethodMapper: FanPaymentMethodMapper,
-    private readonly paymentGatewaysService: PaymentGatewaysService,
-    @Inject(PAYMENT_GATEWAY) private readonly paymentGateway: PaymentGatewayPort,
     @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
@@ -81,15 +73,13 @@ export class TicketsService {
     });
   }
 
-  // Compra con pago electrónico: se reserva el cupo, se cobra con la pasarela y el boleto queda activo o rechazado
-  async buy(userId: number, dto: BuyTicketDto): Promise<TicketResponseDto> {
+  // Reserva el cupo del boleto mientras el aficionado paga en ePayco (TicketPaymentsService confirma el pago)
+  async reserve(userId: number, dto: BuyTicketDto, gateway: PaymentGateway): Promise<Ticket> {
     const fan = await this.fansService.findActiveByUserOrFail(userId);
     const match = await this.matchesService.findOrFail(dto.matchId);
     this.ensureOnSale(match);
     const section = await this.sectionsService.findOrFail(dto.sectionId);
     this.ensureSectionOfMatchVenue(match, section);
-    const paymentMethod = await this.fanPaymentMethodsService.findActiveOwnedOrFail(fan.id, dto.fanPaymentMethodId);
-    const gateway = await this.paymentGatewaysService.findDefaultOrFail();
 
     const ticket = Object.assign(new Ticket(), {
       code: this.generateCode(),
@@ -98,16 +88,14 @@ export class TicketsService {
       section,
       price: section.price,
       status: TicketStatus.PENDING_PAYMENT,
-      fanPaymentMethod: paymentMethod,
       paymentGateway: gateway,
-      paymentMethodLabel: this.fanPaymentMethodMapper.toLabel(paymentMethod),
+      paymentMethodLabel: null,
       paymentReference: null,
       paidAt: null,
+      reservationExpiresAt: new Date(Date.now() + RESERVATION_MINUTES * 60_000),
       cancelledAt: null,
     });
-    const reserved = await this.reserveSeat(ticket);
-    const paid = await this.charge(reserved, paymentMethod.paymentMethod.code, gateway.code);
-    return this.ticketMapper.toResponseDto(paid);
+    return this.reserveSeat(ticket);
   }
 
   // Abre o cierra la venta de boletos de un partido (administrador)
@@ -123,7 +111,7 @@ export class TicketsService {
 
   async findMine(userId: number): Promise<TicketResponseDto[]> {
     const tickets = await this.ticketsRepository.find({
-      where: { fan: { userId } },
+      where: { fan: { person: { userId } } },
       relations: TICKET_RELATIONS,
       order: { purchasedAt: 'DESC', id: 'DESC' },
     });
@@ -132,7 +120,7 @@ export class TicketsService {
 
   // El aficionado cancela su boleto antes de que empiece el partido; queda como historial
   async cancelMine(userId: number, ticketId: number): Promise<TicketResponseDto> {
-    const ticket = await this.ticketsRepository.findOne({ where: { id: ticketId, fan: { userId } }, relations: TICKET_RELATIONS });
+    const ticket = await this.ticketsRepository.findOne({ where: { id: ticketId, fan: { person: { userId } } }, relations: TICKET_RELATIONS });
     if (!ticket) {
       throw new NotFoundException('No tienes un boleto con ese id');
     }
@@ -186,40 +174,12 @@ export class TicketsService {
   private reserveSeat(ticket: Ticket): Promise<Ticket> {
     return this.dataSource.transaction(async (manager) => {
       await manager.query('SELECT id FROM venue_sections WHERE id = ? FOR UPDATE', [ticket.section.id]);
-      const taken = await manager.getRepository(Ticket).countBy({
-        match: { id: ticket.match.id },
-        section: { id: ticket.section.id },
-        status: In(SEAT_HOLDING_STATUSES),
-      });
+      const taken = await this.customTicketsRepository.countOccupied(manager, ticket.match.id, ticket.section.id);
       if (taken >= ticket.section.capacity) {
         throw new ConflictException(`La localidad "${ticket.section.name}" está agotada para este partido`);
       }
       return manager.getRepository(Ticket).save(ticket);
     });
-  }
-
-  // Cobra el boleto; si la pasarela lo rechaza, el boleto queda rechazado y el cupo se libera
-  private async charge(ticket: Ticket, paymentMethodCode: string, gatewayCode: string): Promise<Ticket> {
-    let result: PaymentChargeResult;
-    try {
-      result = await this.paymentGateway.charge({ reference: ticket.code, amount: ticket.price, paymentMethodCode, gatewayCode });
-    } catch (error) {
-      await this.markPaymentFailed(ticket);
-      throw error;
-    }
-    if (!result.approved) {
-      await this.markPaymentFailed(ticket);
-      throw new BadRequestException('La pasarela rechazó el pago: el boleto no se generó');
-    }
-    ticket.status = TicketStatus.ACTIVE;
-    ticket.paidAt = new Date();
-    ticket.paymentReference = result.reference;
-    return this.ticketsRepository.save(ticket);
-  }
-
-  private async markPaymentFailed(ticket: Ticket): Promise<void> {
-    ticket.status = TicketStatus.PAYMENT_FAILED;
-    await this.ticketsRepository.save(ticket);
   }
 
   // Código corto y difícil de adivinar, p. ej. TK-9F3A61C2

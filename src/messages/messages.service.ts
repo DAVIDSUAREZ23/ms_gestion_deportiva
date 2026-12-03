@@ -118,7 +118,7 @@ export class MessagesService {
 
     if (!this.presenceService.isOnline(recipient.id)) {
       this.chatNotificationsService.notifyNewMessage({
-        recipientEmail: recipient.email,
+        recipientEmail: recipient.person.email ?? '',
         recipientFanId: recipient.id,
         senderName: sender.displayName,
         content: dto.content,

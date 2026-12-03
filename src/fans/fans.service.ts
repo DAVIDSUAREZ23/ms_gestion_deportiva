@@ -4,6 +4,7 @@ import { DataSource, Repository } from 'typeorm';
 import { UpdateStatusDto } from '../common/dto/update-status.dto';
 import { escapeLikePattern } from '../common/utils/sql.utils';
 import { PresenceService } from '../presence/presence.service';
+import { Person } from '../persons/entities/person.entity';
 import { WalletsService } from '../wallets/services/wallets.service';
 import { CreateFanProfileDto } from './dto/create-fan-profile.dto';
 import { FanPublicDto, FanSearchResultDto } from './dto/fan-public.dto';
@@ -21,6 +22,7 @@ const WITH_FOLLOWED_TEAMS = { followedTeams: { team: true } } as const;
 export class FansService {
   constructor(
     @InjectRepository(Fan) private readonly fansRepository: Repository<Fan>,
+    @InjectRepository(Person) private readonly personsRepository: Repository<Person>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly fanMapper: FanMapper,
     private readonly walletsService: WalletsService,
@@ -31,20 +33,36 @@ export class FansService {
     return this.fanMapper.toDetailResponseDto(await this.findByUserOrFail(userId));
   }
 
-  // Cada usuario tiene un solo perfil de aficionado
+  // Cada persona tiene un solo perfil de hincha. Si el usuario aún no es persona, se crea con los datos mínimos.
   async createMyProfile(userId: number, dto: CreateFanProfileDto): Promise<FanDetailResponseDto> {
-    if (await this.fansRepository.existsBy({ userId })) {
+    const person = await this.personsRepository.findOne({ where: { userId }, relations: { fan: true } });
+    if (person?.fan) {
       throw new ConflictException('Ya tienes un perfil de aficionado');
     }
-    const saved = await this.fansRepository.save(this.fanMapper.toEntity(userId, dto));
+    if (!person && !dto.email) {
+      throw new BadRequestException('El correo es obligatorio para crear tu perfil');
+    }
+    await this.createForPerson(person ?? (await this.personsRepository.save(this.fanMapper.toPerson(userId, dto))), dto);
+    return this.getMyProfile(userId);
+  }
+
+  // Agrega el perfil hijo "hincha" a una persona existente (usado también al completar el registro)
+  async createForPerson(person: Person, dto: CreateFanProfileDto): Promise<Fan> {
+    if (dto.email !== undefined && dto.email !== person.email) {
+      person.email = dto.email;
+      await this.personsRepository.save(person);
+    }
+    const saved = await this.fansRepository.save(this.fanMapper.toEntity(person, dto));
     // El monedero se crea junto con el perfil para que el aficionado pueda recargar y apostar
     await this.walletsService.createForFan(saved.id);
-    return this.getMyProfile(userId);
+    return saved;
   }
 
   async updateMyProfile(userId: number, dto: UpdateFanProfileDto): Promise<FanDetailResponseDto> {
     const fan = await this.findByUserOrFail(userId);
-    await this.fansRepository.save(this.fanMapper.mergeEntity(fan, dto));
+    this.fanMapper.mergeEntity(fan, dto);
+    await this.personsRepository.save(fan.person);
+    await this.fansRepository.save(fan);
     return this.getMyProfile(userId);
   }
 
@@ -175,7 +193,7 @@ export class FansService {
   }
 
   private async findByUserOrFail(userId: number): Promise<Fan> {
-    const fan = await this.fansRepository.findOne({ where: { userId }, relations: WITH_FOLLOWED_TEAMS });
+    const fan = await this.fansRepository.findOne({ where: { person: { userId } }, relations: WITH_FOLLOWED_TEAMS });
     if (!fan) {
       throw new NotFoundException('Aún no tienes perfil de aficionado');
     }

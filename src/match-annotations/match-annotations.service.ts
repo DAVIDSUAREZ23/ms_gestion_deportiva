@@ -45,13 +45,13 @@ export class MatchAnnotationsService {
       awayTeamId: match.awayTeam.id,
       homeTeam: match.homeTeam.name,
       awayTeam: match.awayTeam.name,
-      playerName: `${player.firstName} ${player.lastName}`,
+      playerName: `${player.person.firstName} ${player.person.lastName}`,
       teamName: team.name,
       minute: dto.minute,
     });
     this.liveEvents.broadcast({
       type: 'match_annotation',
-      message: `${player.firstName} ${player.lastName} (${team.name}) anotó al minuto ${dto.minute}`,
+      message: `${player.person.firstName} ${player.person.lastName} (${team.name}) anotó al minuto ${dto.minute}`,
       tournamentId: match.phase.tournament.id,
       matchId: match.id,
     });
@@ -120,7 +120,7 @@ export class MatchAnnotationsService {
     });
     if (!contract) {
       throw new BadRequestException(
-        `${player.firstName} ${player.lastName} no pertenece a ${match.homeTeam.name} ni a ${match.awayTeam.name} en la fecha del partido`,
+        `${player.person.firstName} ${player.person.lastName} no pertenece a ${match.homeTeam.name} ni a ${match.awayTeam.name} en la fecha del partido`,
       );
     }
     return contract.team;

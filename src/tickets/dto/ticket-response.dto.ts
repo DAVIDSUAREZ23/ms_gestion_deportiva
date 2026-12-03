@@ -1,3 +1,4 @@
+import type { EpaycoCheckout } from '../../payments/epayco/epayco.client';
 import { FanSummaryDto } from '../../fans/dto/fan-response.dto';
 import { TeamSummaryDto } from '../../teams/dto/team-response.dto';
 import { VenueSectionSummaryDto } from '../../venue-sections/dto/venue-section-response.dto';
@@ -26,6 +27,8 @@ export class TicketResponseDto {
   paymentMethodLabel!: string | null;
   paymentReference!: string | null;
   paidAt!: string | null;
+  // Mientras está pendiente de pago, hasta cuándo se guarda el cupo
+  reservationExpiresAt!: string | null;
   purchasedAt!: string;
   cancelledAt!: string | null;
   // Solo en la consulta del administrador
@@ -38,4 +41,10 @@ export class SectionAvailabilityDto {
   capacity!: number;
   sold!: number;
   available!: number;
+}
+
+// Boleto reservado y datos para abrir el checkout de ePayco con el valor a pagar
+export class CheckoutResponseDto {
+  ticket!: TicketResponseDto;
+  checkout!: EpaycoCheckout;
 }

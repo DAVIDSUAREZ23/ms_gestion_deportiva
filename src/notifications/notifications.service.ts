@@ -86,7 +86,7 @@ export class NotificationsService {
       ],
       relations: { fan: true },
     });
-    return this.uniqueEmails(tickets.map((ticket) => ticket.fan.email));
+    return this.uniqueEmails(tickets.map((ticket) => ticket.fan.person.email));
   }
 
   // Correos (sin repetir) de los aficionados activos con boleto vigente o apuesta pagada para el partido
@@ -106,13 +106,14 @@ export class NotificationsService {
       }),
     ]);
     return this.uniqueEmails([
-      ...tickets.map((ticket) => ticket.fan.email),
-      ...bets.map((bet) => bet.fan.email),
+      ...tickets.map((ticket) => ticket.fan.person.email),
+      ...bets.map((bet) => bet.fan.person.email),
     ]);
   }
 
-  private uniqueEmails(emails: string[]): string[] {
-    return [...new Set(emails)];
+  // Sin repetir y sin vacíos (el correo es de la persona y puede faltar en personas antiguas)
+  private uniqueEmails(emails: (string | null)[]): string[] {
+    return [...new Set(emails.filter((email): email is string => Boolean(email)))];
   }
 
   // Pide el envío sin esperar la respuesta: crear un partido o registrar una anotación no debe tardar por los correos

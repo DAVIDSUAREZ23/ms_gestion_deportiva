@@ -354,6 +354,6 @@ export class MatchesService {
       relations: { player: true },
       order: { minute: 'ASC' },
     });
-    return annotations.map(({ player, minute }) => `${player.firstName} ${player.lastName} ${minute}'`);
+    return annotations.map(({ player, minute }) => `${player.person.firstName} ${player.person.lastName} ${minute}'`);
   }
 }

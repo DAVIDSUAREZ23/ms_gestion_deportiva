@@ -40,6 +40,7 @@ export class TicketMapper {
       paymentMethodLabel: ticket.paymentMethodLabel ?? null,
       paymentReference: ticket.paymentReference ?? null,
       paidAt: ticket.paidAt ? new Date(ticket.paidAt).toISOString() : null,
+      reservationExpiresAt: ticket.reservationExpiresAt ? new Date(ticket.reservationExpiresAt).toISOString() : null,
       purchasedAt: (ticket.purchasedAt ?? new Date()).toISOString(),
       cancelledAt: ticket.cancelledAt ? ticket.cancelledAt.toISOString() : null,
       ...(withFan && { fan: this.fanMapper.toSummaryDto(ticket.fan) }),

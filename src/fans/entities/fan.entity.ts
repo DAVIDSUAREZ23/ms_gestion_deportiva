@@ -1,24 +1,21 @@
-import { Column, CreateDateColumn, Entity, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, JoinColumn, OneToMany, OneToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Person } from '../../persons/entities/person.entity';
 import { FanTeam } from './fan-team.entity';
 
-// Aficionado: perfil deportivo de un usuario del ms de seguridad (rol AFICIONADO), enlazado por su id
+// Hincha: perfil hijo de Persona (herencia). La persona (usuario, correo, teléfono) vive en la tabla padre;
+// aquí solo van los datos propios de ser hincha.
 @Entity('fans')
 export class Fan {
   @PrimaryGeneratedColumn()
   id!: number;
 
-  // Id del usuario en segurity_ms_Depor (claim "sub" del JWT); un usuario tiene un solo perfil
-  @Column({ name: 'user_id', type: 'int', unique: true })
-  userId!: number;
+  // Se carga siempre: de la persona salen el usuario dueño del perfil, el correo y el teléfono
+  @OneToOne(() => Person, (person) => person.fan, { eager: true, nullable: false, onDelete: 'NO ACTION' })
+  @JoinColumn({ name: 'person_id' })
+  person!: Person;
 
   @Column({ name: 'display_name', length: 100 })
   displayName!: string;
-
-  @Column({ length: 120 })
-  email!: string;
-
-  @Column({ type: 'varchar', length: 20, nullable: true })
-  phone!: string | null;
 
   @Column({ type: 'varchar', length: 100, nullable: true })
   city!: string | null;

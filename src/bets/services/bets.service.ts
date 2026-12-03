@@ -133,7 +133,7 @@ export class BetsService {
 
   async findMine(userId: number): Promise<BetResponseDto[]> {
     const bets = await this.betsRepository.find({
-      where: { fan: { userId } },
+      where: { fan: { person: { userId } } },
       relations: BET_RELATIONS,
       order: { placedAt: 'DESC', id: 'DESC' },
     });
@@ -142,7 +142,7 @@ export class BetsService {
 
   async findOneMine(userId: number, betId: number): Promise<BetResponseDto> {
     const bet = await this.betsRepository.findOne({
-      where: { id: betId, fan: { userId } },
+      where: { id: betId, fan: { person: { userId } } },
       relations: BET_RELATIONS,
     });
     if (!bet) {
@@ -154,7 +154,7 @@ export class BetsService {
   // Reintento del pago de una apuesta rechazada: repite el método original o cobra del monedero
   async retryPayment(userId: number, betId: number): Promise<BetResponseDto> {
     const bet = await this.betsRepository.findOne({
-      where: { id: betId, fan: { userId } },
+      where: { id: betId, fan: { person: { userId } } },
       relations: BET_RELATIONS,
     });
     if (!bet) {
@@ -194,7 +194,7 @@ export class BetsService {
   // Cancelación del aficionado: solo antes de que empiece el partido; lo ya cobrado se devuelve al monedero
   async cancelMine(userId: number, betId: number): Promise<BetResponseDto> {
     const bet = await this.betsRepository.findOne({
-      where: { id: betId, fan: { userId } },
+      where: { id: betId, fan: { person: { userId } } },
       relations: BET_RELATIONS,
     });
     if (!bet) {

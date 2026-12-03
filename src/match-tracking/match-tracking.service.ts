@@ -162,7 +162,7 @@ export class MatchTrackingService {
         { ...contractOnMatchDay, releasedAt: MoreThanOrEqual(new Date(`${matchDay}T00:00:00`)) },
       ],
       relations: { player: true, team: true },
-      order: { team: { name: 'ASC' }, player: { lastName: 'ASC' } },
+      order: { team: { name: 'ASC' }, player: { person: { lastName: 'ASC' } } },
     });
   }
 

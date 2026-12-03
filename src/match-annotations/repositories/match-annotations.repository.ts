@@ -19,16 +19,17 @@ export class MatchAnnotationsRepository {
   // Jugadores con más anotaciones en los partidos de un torneo (desempata por apellido)
   async findTopScorers(tournamentId: number, limit: number): Promise<TopScorerRow[]> {
     const rows = await this.dataSource.query(
-      `SELECT p.id AS playerId, p.first_name AS firstName, p.last_name AS lastName,
+      `SELECT p.id AS playerId, pe.first_name AS firstName, pe.last_name AS lastName,
               t.id AS teamId, t.name AS teamName, COUNT(*) AS annotations
        FROM match_annotations a
        JOIN matches m ON m.id = a.match_id
        JOIN phases ph ON ph.id = m.phase_id
        JOIN players p ON p.id = a.player_id
+       JOIN persons pe ON pe.id = p.person_id
        JOIN teams t ON t.id = a.team_id
        WHERE ph.tournament_id = ?
-       GROUP BY p.id, p.first_name, p.last_name, t.id, t.name
-       ORDER BY annotations DESC, p.last_name ASC, p.first_name ASC
+       GROUP BY p.id, pe.first_name, pe.last_name, t.id, t.name
+       ORDER BY annotations DESC, pe.last_name ASC, pe.first_name ASC
        LIMIT ?`,
       [tournamentId, limit],
     );

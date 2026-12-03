@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Person } from '../../persons/entities/person.entity';
 import { TeamMapper } from '../../teams/mappers/team.mapper';
 import { CreateFanProfileDto } from '../dto/create-fan-profile.dto';
 import { FanPublicDto } from '../dto/fan-public.dto';
@@ -11,12 +12,23 @@ import { Fan } from '../entities/fan.entity';
 export class FanMapper {
   constructor(private readonly teamMapper: TeamMapper) {}
 
-  toEntity(userId: number, dto: CreateFanProfileDto): Fan {
+  // Persona mínima para quien se registra directamente como hincha (sin haber completado sus datos personales)
+  toPerson(userId: number, dto: CreateFanProfileDto): Person {
+    return Object.assign(new Person(), {
+      userId,
+      documentNumber: null,
+      firstName: dto.displayName,
+      lastName: '',
+      birthDate: null,
+      email: dto.email ?? null,
+      phone: dto.phone ?? null,
+    });
+  }
+
+  toEntity(person: Person, dto: CreateFanProfileDto): Fan {
     const fan = new Fan();
-    fan.userId = userId;
+    fan.person = person;
     fan.displayName = dto.displayName;
-    fan.email = dto.email;
-    fan.phone = dto.phone ?? null;
     fan.city = dto.city ?? null;
     fan.allowStrangerMessages = dto.allowStrangerMessages ?? true;
     return fan;
@@ -25,22 +37,24 @@ export class FanMapper {
   // Aplica solo los campos enviados en la actualización parcial
   mergeEntity(fan: Fan, dto: UpdateFanProfileDto): Fan {
     if (dto.displayName !== undefined) fan.displayName = dto.displayName;
-    if (dto.email !== undefined) fan.email = dto.email;
-    if (dto.phone !== undefined) fan.phone = dto.phone;
+    // Correo y teléfono son datos de la persona (clase padre)
+    if (dto.email !== undefined) fan.person.email = dto.email;
+    if (dto.phone !== undefined) fan.person.phone = dto.phone;
     if (dto.city !== undefined) fan.city = dto.city;
     if (dto.allowStrangerMessages !== undefined) fan.allowStrangerMessages = dto.allowStrangerMessages;
     return fan;
   }
 
   toSummaryDto(fan: Fan): FanSummaryDto {
-    return { id: fan.id, displayName: fan.displayName, email: fan.email, active: fan.active };
+    return { id: fan.id, displayName: fan.displayName, email: fan.person?.email ?? '', active: fan.active };
   }
 
   toResponseDto(fan: Fan, followedTeamsCount: number): FanResponseDto {
     return {
       ...this.toSummaryDto(fan),
-      userId: fan.userId,
-      phone: fan.phone,
+      userId: fan.person?.userId ?? 0,
+      personId: fan.person?.id ?? 0,
+      phone: fan.person?.phone ?? null,
       city: fan.city,
       allowStrangerMessages: fan.allowStrangerMessages,
       createdAt: (fan.createdAt ?? new Date()).toISOString(),

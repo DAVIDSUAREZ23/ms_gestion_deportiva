@@ -1,6 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { asRepository, createRepositoryMock, RepositoryMock } from '../common/testing/repository.mock';
-import { Player } from '../players/entities/player.entity';
 import { PlayerMapper } from '../players/mappers/player.mapper';
 import { PlayersService } from '../players/players.service';
 import { Skill } from '../skills/entities/skill.entity';
@@ -9,8 +8,9 @@ import { SkillsService } from '../skills/skills.service';
 import { PlayerSkill } from './entities/player-skill.entity';
 import { PlayerSkillMapper } from './mappers/player-skill.mapper';
 import { PlayerSkillsService } from './player-skills.service';
+import { playerWith } from '../common/testing/person.fixtures';
 
-const PLAYER = Object.assign(new Player(), { id: 1, firstName: 'Ana', lastName: 'Gómez', documentNumber: '123456', position: null, active: true });
+const PLAYER = playerWith({ id: 1, firstName: 'Ana', lastName: 'Gómez', documentNumber: '123456', position: null, active: true });
 const SKILL = Object.assign(new Skill(), { id: 3, name: 'Velocidad', active: true });
 
 describe('PlayerSkillsService (HU-GD-07)', () => {

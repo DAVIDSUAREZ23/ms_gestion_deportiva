@@ -6,3 +6,7 @@
 .idea/
 .vscode/
 npm-debug.log*
+
+# Entorno virtual del simulador de seguimiento (Python)
+scripts/.venv/
+__pycache__/

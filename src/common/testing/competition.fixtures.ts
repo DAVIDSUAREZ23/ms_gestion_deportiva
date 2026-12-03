@@ -2,10 +2,10 @@ import { CompetitionGroup } from '../../groups/entities/competition-group.entity
 import { GroupTeam } from '../../groups/entities/group-team.entity';
 import { Match, MatchStatus } from '../../matches/entities/match.entity';
 import { Phase, PhaseType } from '../../phases/entities/phase.entity';
-import { Player } from '../../players/entities/player.entity';
 import { Sport } from '../../sports/entities/sport.entity';
 import { Team } from '../../teams/entities/team.entity';
 import { Tournament } from '../../tournaments/entities/tournament.entity';
+import { playerWith } from './person.fixtures';
 
 // Datos de prueba reutilizables para las pruebas del módulo de competencias
 export const SPORT = Object.assign(new Sport(), { id: 1, name: 'Fútbol', active: true });
@@ -66,7 +66,7 @@ export function buildMatch(phase: Phase, overrides: Partial<Match> = {}): Match 
   });
 }
 
-export const PLAYER = Object.assign(new Player(), {
+export const PLAYER = playerWith({
   id: 60,
   firstName: 'Ana',
   lastName: 'Gómez',

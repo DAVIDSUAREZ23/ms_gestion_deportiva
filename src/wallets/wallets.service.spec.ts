@@ -13,8 +13,9 @@ import { WalletMovement, WalletMovementType } from './entities/wallet-movement.e
 import { Wallet } from './entities/wallet.entity';
 import { WalletMapper } from './mappers/wallet.mapper';
 import { WalletsService } from './services/wallets.service';
+import { fanWith } from '../common/testing/person.fixtures';
 
-const FAN = Object.assign(new Fan(), { id: 4, userId: 7, displayName: 'Ana', email: 'ana@correo.com', active: true });
+const FAN = fanWith({ id: 4, userId: 7, displayName: 'Ana', email: 'ana@correo.com', active: true });
 const METHOD = Object.assign(new PaymentMethod(), { id: 1, code: 'CARD', name: 'Tarjeta', active: true });
 const GATEWAY = Object.assign(new PaymentGateway(), { id: 1, code: 'WOMPI', name: 'Wompi', active: true, sandbox: true });
 const BET = Object.assign(new Bet(), {

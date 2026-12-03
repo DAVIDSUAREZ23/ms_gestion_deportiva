@@ -4,12 +4,12 @@ import { asRepository, createRepositoryMock, RepositoryMock } from '../common/te
 import { TeamMapper } from '../teams/mappers/team.mapper';
 import { TeamsService } from '../teams/teams.service';
 import { FanTeam } from './entities/fan-team.entity';
-import { Fan } from './entities/fan.entity';
 import { FanTeamsService } from './fan-teams.service';
 import { FansService } from './fans.service';
 import { FanMapper } from './mappers/fan.mapper';
+import { fanWith } from '../common/testing/person.fixtures';
 
-const FAN = Object.assign(new Fan(), { id: 1, userId: 7, displayName: 'Ana', email: 'ana@correo.com', active: true });
+const FAN = fanWith({ id: 1, userId: 7, displayName: 'Ana', email: 'ana@correo.com', active: true });
 
 describe('FanTeamsService (Aficionado Equipo)', () => {
   let fanTeamsRepository: RepositoryMock<FanTeam>;

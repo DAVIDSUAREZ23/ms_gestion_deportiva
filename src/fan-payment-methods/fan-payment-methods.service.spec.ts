@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { asRepository, createRepositoryMock, RepositoryMock } from '../common/testing/repository.mock';
-import { Fan } from '../fans/entities/fan.entity';
 import { FansService } from '../fans/fans.service';
 import { PaymentMethod } from '../payments/entities/payment-method.entity';
 import { PaymentMethodsService } from '../payments/services/payment-methods.service';
@@ -10,8 +9,9 @@ import { FanPaymentAccountType, FanPaymentMethodType } from './fan-payment-metho
 import { FanPaymentMethodsService } from './fan-payment-methods.service';
 import { FanPaymentMethodMapper } from './mappers/fan-payment-method.mapper';
 import { cardFingerprint, maskCardNumber, nequiFingerprint } from './utils/payment-method.utils';
+import { fanWith } from '../common/testing/person.fixtures';
 
-const FAN = Object.assign(new Fan(), {
+const FAN = fanWith({
   id: 4,
   userId: 7,
   displayName: 'Ana',

@@ -129,6 +129,8 @@ export class TournamentOverviewService {
           .createQueryBuilder('annotation')
           .leftJoinAndSelect('annotation.match', 'match')
           .leftJoinAndSelect('annotation.player', 'player')
+          // El query builder no carga relaciones eager: los nombres del jugador están en su persona
+          .leftJoinAndSelect('player.person', 'person')
           .leftJoinAndSelect('annotation.team', 'team')
           .where('match.id IN (:...ids)', { ids })
           .orderBy('annotation.minute', 'ASC')

@@ -13,6 +13,7 @@ import { FanPaymentMethodsModule } from './fan-payment-methods/fan-payment-metho
 import { FriendRequestsModule } from './friend-requests/friend-requests.module';
 import { MessagesModule } from './messages/messages.module';
 import { PaymentsModule } from './payments/payments.module';
+import { PersonsModule } from './persons/persons.module';
 import { PlayerContractsModule } from './player-contracts/player-contracts.module';
 import { PlayerProfilesModule } from './player-profiles/player-profiles.module';
 import { PlayerSkillsModule } from './player-skills/player-skills.module';
@@ -75,6 +76,7 @@ import { WalletsModule } from './wallets/wallets.module';
     MatchAnnotationsModule,
     MatchTrackingModule,
     BallsModule,
+    PersonsModule,
     TournamentOverviewModule,
     // Aficionados (Aficionado y Aficionado Equipo)
     FansModule,

@@ -1,12 +1,12 @@
 import { asRepository, createRepositoryMock, RepositoryMock } from '../common/testing/repository.mock';
 import { Bet } from '../bets/entities/bet.entity';
-import { Fan } from '../fans/entities/fan.entity';
 import { Ticket } from '../tickets/entities/ticket.entity';
 import { NotificationsClient } from './notifications.client';
 import { NotificationsService } from './notifications.service';
+import { fanWith } from '../common/testing/person.fixtures';
 
-const ticketOf = (email: string) => Object.assign(new Ticket(), { fan: Object.assign(new Fan(), { email, active: true }) });
-const betOf = (email: string) => Object.assign(new Bet(), { fan: Object.assign(new Fan(), { email, active: true }) });
+const ticketOf = (email: string) => Object.assign(new Ticket(), { fan: fanWith({ email, active: true }) });
+const betOf = (email: string) => Object.assign(new Bet(), { fan: fanWith({ email, active: true }) });
 const match = { matchId: 1, homeTeamId: 10, awayTeamId: 11, homeTeam: 'Once Caldas', awayTeam: 'Nacional' };
 
 describe('NotificationsService (a quién se avisa y qué se envía al ms de notificaciones)', () => {

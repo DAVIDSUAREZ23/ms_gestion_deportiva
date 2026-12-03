@@ -19,7 +19,7 @@ export class FanTeamsService {
 
   async findMyTeams(userId: number): Promise<FollowedTeamDto[]> {
     const fanTeams = await this.fanTeamsRepository.find({
-      where: { fan: { userId } },
+      where: { fan: { person: { userId } } },
       relations: { team: true },
       order: { team: { name: 'ASC' } },
     });
@@ -38,7 +38,7 @@ export class FanTeamsService {
 
   async unfollow(userId: number, teamId: number): Promise<{ message: string }> {
     const fanTeam = await this.fanTeamsRepository.findOne({
-      where: { fan: { userId }, team: { id: teamId } },
+      where: { fan: { person: { userId } }, team: { id: teamId } },
       relations: { team: true },
     });
     if (!fanTeam) {

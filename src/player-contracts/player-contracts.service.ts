@@ -47,7 +47,7 @@ export class PlayerContractsService {
     const contracts = await this.contractsRepository.find({
       where: this.currentContractsWhere({ team: { id: teamId } }),
       relations: WITH_PLAYER_AND_TEAM,
-      order: { player: { lastName: 'ASC' } },
+      order: { player: { person: { lastName: 'ASC' } } },
     });
     return this.contractMapper.toResponseDtoList(contracts);
   }
@@ -87,7 +87,7 @@ export class PlayerContractsService {
     });
     if (current) {
       throw new ConflictException(
-        `${player.firstName} ${player.lastName} ya tiene contrato vigente con "${current.team.name}". Retíralo primero.`,
+        `${player.person.firstName} ${player.person.lastName} ya tiene contrato vigente con "${current.team.name}". Retíralo primero.`,
       );
     }
   }
