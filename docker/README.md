@@ -17,7 +17,7 @@ Todo el sistema corre en 5 contenedores definidos en `docker-compose.yml`:
 
 ## Cómo levantarlo
 
-1. Entra a esta carpeta (`cd ms_gestion_deportiva/docker`), copia `.env.example` a `.env` y completa las claves (`MYSQL_ROOT_PASSWORD`, `INTERNAL_SERVICE_KEY`, `NOTIFICATIONS_INTERNAL_KEY` y, para pagar boletos, las llaves de ePayco).
+1. Entra a esta carpeta (`cd ms_gestion_deportiva/docker`), copia `.env.example` a `.env` y completa las claves (`MYSQL_ROOT_PASSWORD`, `INTERNAL_SERVICE_KEY`, `NOTIFICATIONS_INTERNAL_KEY`). Para pagar boletos, cada uno pone las llaves de su propia cuenta de pruebas de ePayco (`EPAYCO_PUBLIC_KEY`, `EPAYCO_P_CUST_ID_CLIENTE` y `EPAYCO_P_KEY`, del panel de ePayco > Integraciones > Llaves API).
 2. Construye y levanta todo:
 
    ```bash
@@ -34,6 +34,15 @@ docker compose logs -f negocio    # registro de un servicio
 docker compose down               # detiene todo (los datos quedan en el volumen mysql-data)
 docker compose down -v            # detiene todo y BORRA la base de datos
 ```
+
+## Probar las HU sin interfaz (Postman)
+
+Las HU que según Observaciones no llevan pantalla (métodos de pago, escenarios, escenarios del torneo y localidades, además de deporte, habilidad, fase y grupo) se prueban con la colección `postman/Aegis_Sport_Backend.postman_collection.json`:
+
+- En Postman: Importar → seleccionar el archivo → ejecutar la colección completa (Run collection), en orden. La carpeta 00 inicia sesión y guarda el token.
+- Por consola: `npx newman run ../postman/Aegis_Sport_Backend.postman_collection.json`
+
+Funciona igual con Docker o con los servicios corriendo en local (usa los puertos 8181 y 8282).
 
 ## Notas
 
