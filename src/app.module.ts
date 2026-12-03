@@ -55,6 +55,9 @@ import { WalletsModule } from './wallets/wallets.module';
         database: configService.get<string>('DB_NAME'),
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
         synchronize: false,
+        // En Docker (DB_RUN_MIGRATIONS=true) el esquema se crea al arrancar con las migraciones ya compiladas
+        migrations: [__dirname + '/migrations/*{.ts,.js}'],
+        migrationsRun: configService.get<string>('DB_RUN_MIGRATIONS') === 'true',
       }),
     }),
     SportsModule,

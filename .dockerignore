@@ -1,0 +1,8 @@
+# Lo que no debe entrar al contexto de la imagen
+node_modules/
+dist/
+coverage/
+.git/
+.env
+scripts/.venv/
+*.log
