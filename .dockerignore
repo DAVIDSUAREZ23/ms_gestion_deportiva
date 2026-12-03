@@ -6,3 +6,4 @@ coverage/
 .env
 scripts/.venv/
 *.log
+docker/
