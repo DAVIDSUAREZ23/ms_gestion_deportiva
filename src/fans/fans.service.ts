@@ -73,7 +73,8 @@ export class FansService {
     return this.getMyProfile(userId);
   }
 
-  // Búsqueda de perfiles activos, excluyendo bloqueos en cualquier dirección.
+  // Búsqueda de perfiles activos por nombre (coincidencia parcial) o por correo (coincidencia exacta),
+  // excluyendo bloqueos en cualquier dirección.
   async search(userId: number, query: SearchFansQueryDto): Promise<FanSearchResultDto[]> {
     const current = await this.findActiveByUserOrFail(userId);
     const limit = query.limit ?? FAN_SEARCH_PAGE_DEFAULT;
@@ -97,9 +98,10 @@ export class FansService {
                     OR (fr.addressee_fan_id = ? AND fr.requester_fan_id = f.id))
               ) AS friendRequestPending
        FROM fans f
+       INNER JOIN persons p ON p.id = f.person_id
        WHERE f.active = 1
          AND f.id <> ?
-         AND f.display_name LIKE ?
+         AND (f.display_name LIKE ? OR LOWER(p.email) = ?)
          AND NOT EXISTS(
            SELECT 1 FROM fan_blocks b
            WHERE (b.blocker_fan_id = ? AND b.blocked_fan_id = f.id)
@@ -114,6 +116,7 @@ export class FansService {
         current.id,
         current.id,
         term,
+        query.q.trim().toLowerCase(),
         current.id,
         current.id,
         limit,

@@ -5,7 +5,7 @@ import { Trim } from '../../common/transformers/trim.transformer';
 export const FAN_SEARCH_PAGE_DEFAULT = 20;
 export const FAN_SEARCH_PAGE_MAX = 50;
 
-// Búsqueda de perfiles de aficionados por nombre
+// Búsqueda de perfiles de aficionados por nombre (parcial) o por correo (exacto)
 export class SearchFansQueryDto {
   @Trim()
   @IsString({ message: 'La búsqueda debe ser texto' })
