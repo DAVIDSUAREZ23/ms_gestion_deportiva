@@ -51,6 +51,11 @@ services:
       APP_NOTIFICATIONS_URL: http://notificaciones:5000
       TWO_FACTOR_ENABLED: ${TWO_FACTOR_ENABLED:-false}
       CORS_ALLOWED_ORIGINS: ${PUBLIC_URL:-http://localhost:8080}
+      # Enlace del correo de recuperar contrasena y URIs de retorno de OAuth (deben estar registradas en cada proveedor)
+      FRONTEND_RESET_URL: ${PUBLIC_URL:-http://localhost:8080}/reset-password
+      GOOGLE_REDIRECT_URI: ${PUBLIC_URL:-http://localhost:8080}/auth/callback/google
+      GITHUB_REDIRECT_URI: ${PUBLIC_URL:-http://localhost:8080}/auth/callback/github
+      DISCORD_REDIRECT_URI: ${PUBLIC_URL:-http://localhost:8080}/auth/callback/discord
 
   negocio:
     build: ..
@@ -78,7 +83,7 @@ services:
       EPAYCO_P_KEY: ${EPAYCO_P_KEY:-}
       EPAYCO_TEST: ${EPAYCO_TEST:-true}
       EPAYCO_RESPONSE_URL: ${PUBLIC_URL:-http://localhost:8080}/dashboard/boleteria/respuesta
-      EPAYCO_CONFIRMATION_URL: ${EPAYCO_CONFIRMATION_URL:-}
+      EPAYCO_CONFIRMATION_URL: ${PUBLIC_URL:-http://localhost:8080}/negocio/payments/epayco/confirmation
 
   frontend:
     build: ../../Backend_Frontend/Admi_Deportiva

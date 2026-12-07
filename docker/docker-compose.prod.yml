@@ -1,0 +1,25 @@
+# Capa para el servidor publico (VM): HTTPS automatico con Caddy delante de nginx.
+# Se activa poniendo en .env:  COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+# y DOMINIO=tu-dominio (debe apuntar a la IP de la VM; puertos 80 y 443 abiertos).
+
+services:
+  nginx:
+    # nginx deja de publicarse: solo Caddy recibe trafico desde internet
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - nginx
+    environment:
+      DOMINIO: ${DOMINIO}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  caddy-data:

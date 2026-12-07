@@ -15,6 +15,7 @@ import os
 import random
 import sys
 import time
+from urllib.parse import urlsplit
 
 import requests
 import socketio
@@ -75,7 +76,13 @@ def main() -> None:
     def on_error(data):
         print("Error del servidor:", data)
 
-    sio.connect(SPORTS_URL, namespaces=[NAMESPACE], auth={"token": token}, transports=["websocket"])
+    # Si SPORTS_URL tiene una ruta (p. ej. https://dominio/negocio, detrás de nginx), Socket.IO la tomaría
+    # como namespace: se separa el origen del prefijo y el prefijo se usa solo como ruta del socket.
+    parsed = urlsplit(SPORTS_URL)
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    socket_path = f"{parsed.path.rstrip('/')}/socket.io"
+    sio.connect(origin, namespaces=[NAMESPACE], socketio_path=socket_path,
+                auth={"token": token}, transports=["websocket"], wait_timeout=15)  # el valor por defecto (1 s) no alcanza por internet
 
     board = call(sio, "tracking.board", {"matchId": args.match})
     if board["status"] == "FINISHED":
