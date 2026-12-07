@@ -1,9 +1,7 @@
-# Lo que no debe entrar al contexto de la imagen
-node_modules/
-dist/
-coverage/
-.git/
+node_modules
+dist
+.git
 .env
-scripts/.venv/
-*.log
-docker/
+docker
+coverage
+*.md
